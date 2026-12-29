@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 5
     continue-on-error: true # no answer: the tests run
     outputs:
-      code: ${{ steps.docs.outputs.code }}
+      code: ${{ github.event_name != 'pull_request' || steps.docs.outputs.code }} # never skipped on main
     steps:
       - id: docs
         uses: jtouley/shared-ci/docs-only@main
@@ -26,6 +26,8 @@ jobs:
 
 If the shared step breaks or is missing, the tests run. A final job that checks the others should accept a skipped test
 job only when `needs.changes.outputs.code` is `false`.
+
+A test that keeps private names out of docs belongs in the lint job, or a docs-only pull request skips it.
 
 Repos follow `main`, so a change here reaches them on their next run. That is meant for the owner's own repos; anyone
 else should pin a commit.
