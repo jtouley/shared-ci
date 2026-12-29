@@ -1,0 +1,51 @@
+# Install once: `uvx --python 3.13 pre-commit install`. Every commit goes through these hooks.
+default_install_hook_types: [pre-commit]
+repos:
+  # --- baseline: hygiene ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-added-large-files # data belongs outside git
+        args: [--maxkb=500]
+      - id: detect-private-key
+
+  # --- baseline: secrets ---
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks # what is staged
+      - id: gitleaks # every commit: in CI nothing is staged, so the hook above checks nothing there
+        alias: gitleaks-history
+        name: Detect hardcoded secrets in the history
+        entry: gitleaks git --redact --verbose
+
+  # --- baseline: workflows ---
+  # actionlint runs shellcheck on every `run:` block only when shellcheck is on PATH; the extra dependency puts it
+  # there, so the shell checks can't be skipped without anyone noticing.
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
+    hooks:
+      - id: actionlint
+        additional_dependencies: [shellcheck-py==0.12.0.1]
+  # zizmor: template injection, excessive permissions, unpinned actions, credential persistence.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        args: [--offline] # deterministic everywhere; nothing runs the online checks for this repo
+
+
+  # --- the shared scripts ---
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck

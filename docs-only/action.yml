@@ -1,0 +1,21 @@
+name: Docs only
+description: Says whether a pull request changes nothing but docs. Use it as the only step of a job.
+outputs:
+  code:
+    description: "false when a pull request changes nothing but docs; true or empty otherwise. Skip tests only on false."
+    value: ${{ steps.changed.outputs.code }}
+runs:
+  using: composite
+  steps:
+    # The merge commit and its parents.
+    - if: github.event_name == 'pull_request'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 2
+    - id: changed
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        code="$("$GITHUB_ACTION_PATH/docs_only.sh")"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
