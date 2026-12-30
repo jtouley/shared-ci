@@ -1,0 +1,11 @@
+name: Reviews
+description: Sets the commit status `Reviews` on a pull request's head. Needs pull-requests read and statuses write.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+      run: python3 -I "$GITHUB_ACTION_PATH/reviews.py"

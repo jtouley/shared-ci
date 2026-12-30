@@ -1,7 +1,6 @@
 # shared-ci
 
-CI steps that several of jtouley's repos share, kept in one place so they can't drift apart, and one hook for coding
-agents.
+CI steps that several of jtouley's repos share, kept in one place so they can't drift apart.
 
 ## docs-only
 
@@ -33,50 +32,28 @@ A test that keeps private names out of docs belongs in the lint job, or a docs-o
 Repos follow `main`, so a change here reaches them on their next run. That is meant for the owner's own repos; anyone
 else should pin a commit.
 
-## merge-guard
+## reviews
 
-A Claude Code `PreToolUse` hook that refuses to merge a pull request until its reviews are posted on it: one,
-whatever its size, or two when it changes a workflow or action, a ruleset or a hook. It looks only at tool calls that send a merge, in jtouley's repos, and lets everything else pass. If it can't
-check a merge (offline, no `gh`), it refuses that merge and says so; the owner can always merge. It stops an agent
-forgetting, not cheating: it counts posts and commits and can't tell who really wrote a review. It also doesn't see:
-
-- a merge sent from a script file, through `eval` or backticks, or with its whole address in a variable. An address
-  that still ends in `/pulls/N/merge`, such as `$REPO/pulls/3/merge`, is refused until it is written out;
-- commits pushed after auto-merge was switched on;
-- what a merge commit changed after the last review, conflict fixes included.
-
-A merge that doesn't name its repo, such as a bare `gh pr merge 3`, is refused until it does, whoever owns the repo.
-
-The review rules an agent works under can ask for more reviews than this script checks.
+Sets the commit status `Reviews` on a pull request, so GitHub shows whether it has its reviews, whoever or whatever
+merges it. Green when it has them; pending, with the reason, when not.
 
 A review is a PR review or comment by the owner or a collaborator whose first line is `Reviewed: general <sha>`,
-`Reviewed: area <name> <sha>` or `Reviewed: final <sha>`. [mergegate.py](merge-guard/mergegate.py) holds the rule. To
-ask before merging:
+`Reviewed: area <name> <sha>` or `Reviewed: final <sha>`, naming the commit read. One is needed, two when the pull
+request changes a workflow, action, ruleset or hook. After a new commit other than a merge, a review must name the
+new head; `health-data-registry` is exempt from that. [reviews.py](reviews/reviews.py) holds the rule.
 
-```sh
-python3 -I ~/.claude/hooks/mergegate.py check OWNER/REPO NUMBER
-```
+To add it, copy [reviews.yml](.github/workflows/reviews.yml) to the same path on the default branch, and create a
+label `merge-anyway`.
 
-It needs Python 3.8 or later and a signed-in `gh`. It runs in sessions that may hold secrets, so never follow `main`:
-pin a commit and check the file's checksum.
+To require it: Settings, Rules, Rulesets, a ruleset for the default branch, "Require status checks to pass", add
+`Reviews` with GitHub Actions as its source. It can be picked once it has run. A private repo on the free plan shows
+the status but can't require it.
 
-```sh
-mkdir -p ~/.claude/hooks
-curl -fsSL -o ~/.claude/hooks/mergegate.py \
-  https://raw.githubusercontent.com/jtouley/shared-ci/<commit sha>/merge-guard/mergegate.py
-echo "<sha256>  $HOME/.claude/hooks/mergegate.py" | sha256sum -c || rm ~/.claude/hooks/mergegate.py
-```
+The owner's override is the label `merge-anyway`: the status turns green and says so, and stays green while the label
+is on. A label can't prove who set it: agents that use the owner's account can add it too. Likewise the check counts
+posts and can't tell who wrote them, and a pull request that edits workflows can set a status itself. It stops
+forgetting, not cheating.
 
-Then add this entry to `hooks.PreToolUse` in `~/.claude/settings.json`. It does nothing when the file is missing.
-
-```json
-{
-  "matcher": "Bash|mcp__.*(merge_pull_request|auto_merge).*",
-  "hooks": [
-    {
-      "type": "command",
-      "command": "test ! -f \"$HOME/.claude/hooks/mergegate.py\" || python3 -I \"$HOME/.claude/hooks/mergegate.py\" hook"
-    }
-  ]
-}
-```
+It does not see what a merge commit changed, conflict fixes included, and pull requests with the same head share one
+status. A review on a fork's pull request does not
+update the status by itself: post the line as a comment.
