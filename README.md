@@ -55,5 +55,5 @@ posts and can't tell who wrote them, and a pull request that edits workflows can
 forgetting, not cheating.
 
 It does not see what a merge commit changed, conflict fixes included, and pull requests with the same head share one
-status. A review on a fork's pull request does not
-update the status by itself: post the line as a comment.
+status. Forks and Dependabot get a read-only token, so their pull requests have no status, which blocks where it is
+required, until the owner comments, for example with the review line.
