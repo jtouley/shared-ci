@@ -28,13 +28,6 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # whose posts count
 DOCS = re.compile(r"^(docs/.+|runbook/.+|\.github/[^/]+|[^/]+)\.md$")  # the same rule as docs-only
 LOCKS = re.compile(r"(^|/)([^/]*\.lock|package-lock\.json|pnpm-lock\.yaml|\.terraform\.lock\.hcl)$")
 GENERATED = {  # generated files, left out of the line count
-    "health-data-registry": [
-        "transform/models/staging/*",
-        "transform/models/intermediate/*",
-        "plugin/*",
-        "template/.claude/skills/*",
-        "docs/helpers.md",
-    ],
     "wine-registry": ["dbt/models/base/*", "*_contracts.yml", "dbt/tests/contracts/*"],
 }
 ANY_SIZE = re.compile(  # workflows, rulesets, hooks and agents' instructions: two reviews at any size
@@ -163,7 +156,7 @@ TOKEN = re.compile(
     r"""(?P<join>\\\n)
     | (?P<newline>\n)
     | (?P<comment>(?<![^\s;&|()])\#[^\n]*)
-    | (?<!<)<<(?!<)-?[ \t]*\\?(?P<quote>['"]?)(?P<here>[\w.-]+)(?P=quote)
+    | (?<!<)<<(?!<)-?[ \t]*\\?(?P<quote>['"]?)(?P<here>[A-Za-z_][\w.-]*)(?P=quote)
     | (?P<redirect>\d*>&\d*|&>)
     | (?P<end>[;&|()]+)
     | (?P<space>[ \t\r]+)
@@ -175,7 +168,8 @@ TOKEN = re.compile(
 )
 COMMIT_HEREDOC = re.compile(r"""\$\(cat <<-?[ \t]*['"]?(\w+)['"]?\n.*?\n[ \t]*\1[ \t]*\n[ \t]*\)""", re.S)
 BEFORE_PROGRAM = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "time", "nohup", "sudo"}
-BEFORE_PROGRAM |= {"env", "command", "exec", "timeout", "xargs", "nice"}
+BEFORE_PROGRAM |= {"env", "command", "exec", "timeout", "xargs", "nice", "stdbuf"}
+READ_PROGRAM = re.compile(r"gh|curl|(ba|z|da)?sh|python[\d.]*|node")
 ENDPOINT = re.compile(
     r"(?:https?://[^/]+/(?:api/v3/)?|/)?repos/(.+?)/pulls/([^/?]+)/(?:ccr/)?(?:auto_)?merge/?(?:\?.*)?$"
 )
@@ -195,6 +189,9 @@ def commands(text):
         if kind in ("single", "double", "escaped", "text"):
             value = re.sub(r'\\(["\\$`])', r"\1", m[kind]) if kind == "double" else m[kind]
             word = (word or "") + value
+            if kind == "double":  # `"$(...)"` runs, quoted or not
+                for inner in re.findall(r"(?<!\\)\$\((.*)\)", m[kind], re.S):
+                    found += commands(inner)
             continue
         if kind == "join":
             continue
@@ -292,12 +289,21 @@ def code_merges(code):
     return [(owner, name, int(n)) for owner, name, n in CODE_TARGET.findall(code)]
 
 
+def program_index(words):
+    """Where the program is, past keywords, assignments and wrappers such as `timeout -s KILL 60`."""
+    for i, word in enumerate(words):
+        if word in BEFORE_PROGRAM or re.match(r"\w+=|-|\d+[smhd]?$", word):
+            continue
+        an_option_value = i and words[i - 1].startswith("-") and BEFORE_PROGRAM.intersection(words[:i])
+        if not an_option_value or READ_PROGRAM.fullmatch(os.path.basename(word)):
+            return i
+    return len(words)
+
+
 def shell_merges(text, depth=0):
     merges = []
     for words, bodies in commands(text):
-        i = 0
-        while i < len(words) and (words[i] in BEFORE_PROGRAM or re.match(r"\w+=|-|\d+[smhd]?$", words[i])):
-            i += 1
+        i = program_index(words)
         if i == len(words):
             continue
         program, args = os.path.basename(words[i]), words[i + 1 :]
@@ -348,6 +354,7 @@ def hook(event):
             return refuse(
                 "Merge refused: can't tell which pull request this merges. Write it out literally, for example\n"
                 "gh api -X PUT repos/OWNER/REPO/pulls/N/merge -f merge_method=squash\n"
+                "or gh pr merge N -R OWNER/REPO.\n"
                 "If that is not possible, tell the owner: the owner can merge."
             )
         ok, why, checked = check(f"{owner}/{repo}", n)

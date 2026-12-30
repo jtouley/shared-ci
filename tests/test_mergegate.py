@@ -128,6 +128,10 @@ class Calls(unittest.TestCase):
             "gh pr merge https://github.com/jtouley/covenant/pull/7 --auto",
             "GH_REPO=jtouley/covenant gh pr merge 7",
             f"cd /x && timeout 60 {MERGE}",
+            f"timeout -s KILL 60 {MERGE}",
+            f"env -u GH_HOST stdbuf -oL {MERGE}",
+            f'out="$({MERGE})"; echo "$out"',
+            f"echo $((1<<4))\n{MERGE}",
             f"bash -c '{MERGE}'",
             f"bash <<'EOF'\n{MERGE}\nEOF",
             "gh api -X PUT \\\n  repos/jtouley/covenant/pulls/7/merge",
@@ -163,12 +167,15 @@ class Calls(unittest.TestCase):
             "grep -rn 'gh pr merge' .",
             'echo "gh api -X PUT repos/jtouley/x/pulls/3/merge"',
             f'git commit -m "Run {MERGE} later"',
-            "git commit -m \"$(cat <<'EOF'\nSay \"why\nEOF\n)\" && ls",
-            f"git commit -m \"$(cat <<'EOF'\nOne \" quote\n{MERGE}\nEOF\n)\"",
+            'git commit -m "$(cat <<\'EOF\'\nSay "why\nEOF\n)" && ls',
+            f'git commit -m "$(cat <<\'EOF\'\nOne " quote\n{MERGE}\nEOF\n)"',
             f"cat > notes.md <<'EOF'\n{MERGE}\nEOF",
             f"python3 - <<'EOF'\nopen('a.md', 'w').write('{MERGE}')\nEOF",
             'gh api repos/jtouley/x/issues/1/comments -f body="PUT repos/jtouley/x/pulls/1/merge"',
             f"ls # {MERGE}",
+            f'git commit -m "costs \\$({MERGE})"',
+            f"echo '$({MERGE})'",
+            'echo "today is $(date), then gh pr merge 3"',
         ):
             self.assertEqual(self.sent(command), [], command)
 

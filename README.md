@@ -38,8 +38,13 @@ else should pin a commit.
 A Claude Code `PreToolUse` hook that refuses to merge a pull request until the reviews its size calls for are posted
 on it. It looks only at tool calls that send a merge, in jtouley's repos, and lets everything else pass. If it can't
 check a merge (offline, no `gh`), it refuses that merge and says so; the owner can always merge. It stops an agent
-forgetting, not cheating: it counts posts and commits and can't tell who really wrote a review, and a merge sent from a
-script file or through a variable gets past it.
+forgetting, not cheating: it counts posts and commits and can't tell who really wrote a review. It also doesn't see:
+
+- a merge sent from a script file, through `eval`, backticks or a variable;
+- commits pushed after auto-merge was switched on;
+- what a merge commit changed after the last review, conflict fixes included.
+
+A merge that doesn't name its repo, such as a bare `gh pr merge 3`, is refused until it does, whoever owns the repo.
 
 A review is a PR review or comment by the owner or a collaborator whose first line is `Reviewed: general <sha>`,
 `Reviewed: area <name> <sha>` or `Reviewed: final <sha>`. [mergegate.py](merge-guard/mergegate.py) holds the rule. To
