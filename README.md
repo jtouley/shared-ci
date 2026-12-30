@@ -36,7 +36,7 @@ else should pin a commit.
 ## merge-guard
 
 A Claude Code `PreToolUse` hook that refuses to merge a pull request until its reviews are posted on it: one,
-whatever its size, or two when it changes a workflow, a ruleset or a hook. It looks only at tool calls that send a merge, in jtouley's repos, and lets everything else pass. If it can't
+whatever its size, or two when it changes a workflow or action, a ruleset or a hook. It looks only at tool calls that send a merge, in jtouley's repos, and lets everything else pass. If it can't
 check a merge (offline, no `gh`), it refuses that merge and says so; the owner can always merge. It stops an agent
 forgetting, not cheating: it counts posts and commits and can't tell who really wrote a review. It also doesn't see:
 
