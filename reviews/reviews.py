@@ -22,7 +22,7 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # whose posts count
 # One review is enough, whatever the size. A change to one of these needs two.
 TWO = re.compile(
     r"^(\.github/workflows/|(.*/)?rulesets/.*\.json$|(.*/)?action\.ya?ml$|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
-    r"|(^|/)hooks/|^reviews/reviews\.py$"
+    r"|(^|/)hooks/|(^|/)hooks\.json$|^reviews/reviews\.py$"
 )
 NO_FINAL = {"health-data-registry"}  # its own rules: no final review is posted
 MARK = re.compile(r"^\s*Reviewed:\s*(general|area[ :][\w ./-]+?|final)\s+@?([0-9a-f]{7,40})\b", re.I)

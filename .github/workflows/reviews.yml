@@ -2,11 +2,11 @@
 name: Reviews
 on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout, and nothing from the pull request is run
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   pull_request_review:
     types: [submitted, edited, dismissed]
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
 
 permissions: {}
 

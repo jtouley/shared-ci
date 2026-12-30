@@ -76,6 +76,8 @@ class Rule(unittest.TestCase):
             ".claude/settings.json",
             ".claude/hooks/a.sh",
             "tools/hooks/pre.sh",
+            ".cursor/hooks.json",
+            ".codex/hooks.json",
             "reviews/reviews.py",
         ):
             self.assertFalse(ok(pull([name], [GEN])), name)
