@@ -41,10 +41,10 @@ def post(body, who="OWNER", **more):
     return {"body": body, "author_association": who, **more}
 
 
-def pull(files=(("src/a.py", 10),), posts=(), commits=(A,), merges=(), title="Lake: x", user="someone"):
+def pull(files=("src/a.py",), posts=(), commits=(A,), merges=()):
     return {
-        "pr": {"title": title, "user": {"login": user}, "head": {"sha": commits[-1]}},
-        "files": [{"filename": n, "additions": k, "deletions": 0} for n, k in files],
+        "pr": {"head": {"sha": commits[-1]}},
+        "files": [{"filename": n} for n in files],
         "reviews": [],
         "comments": [post(p) if isinstance(p, str) else p for p in posts],
         "commits": [{"sha": s, "parents": [1, 2] if s in merges else [1]} for s in commits],
@@ -52,7 +52,7 @@ def pull(files=(("src/a.py", 10),), posts=(), commits=(A,), merges=(), title="La
 
 
 def judge(d, repo="covenant"):
-    return g.judge(repo, d["pr"], d["files"], d["reviews"] + d["comments"], d["commits"])
+    return g.judge(repo, d["files"], d["reviews"] + d["comments"], d["commits"])
 
 
 def ok(d, repo="covenant"):
@@ -60,51 +60,35 @@ def ok(d, repo="covenant"):
 
 
 class Rule(unittest.TestCase):
-    def test_sizes(self):
+    def test_one_review_is_enough(self):
         self.assertFalse(ok(pull()))
-        self.assertTrue(ok(pull([("src/a.py", 199)], [GEN])))
-        self.assertFalse(ok(pull([("src/a.py", 200)], [GEN])))
-        self.assertTrue(ok(pull([("src/a.py", 200)], [GEN, AREA])))
-        self.assertTrue(ok(pull([("uv.lock", 900), ("src/a.py", 1)], [GEN])))
+        for name in ("src/a.py", "uv.lock", "AGENTS.md", "skills/x/SKILL.md", "docs/a.md", "src/webhooks.py"):
+            self.assertTrue(ok(pull([name], [GEN])), name)
 
-    def test_two_general_reviews_are_two(self):
-        self.assertTrue(ok(pull([("src/a.py", 300)], [GEN, GEN])))
-        self.assertFalse(ok(pull([("src/a.py", 300)], [GEN])))
+    def test_workflows_rulesets_and_hooks_need_two(self):
+        for name in (
+            ".github/workflows/ci.yml",
+            "rulesets/main.json",
+            ".github/rulesets/main.json",
+            ".pre-commit-config.yaml",
+            ".claude/settings.json",
+            ".claude/hooks/a.sh",
+            "tools/hooks/pre.sh",
+            "merge-guard/mergegate.py",
+        ):
+            self.assertFalse(ok(pull([name], [GEN])), name)
+            self.assertTrue(ok(pull([name], [GEN, AREA])), name)
+            self.assertTrue(ok(pull([name], [GEN, GEN])), name)
 
-    def test_docs_only_and_changes_that_need_two_at_any_size(self):
-        self.assertTrue(ok(pull([("docs/a.md", 900)], [GEN])))
-        for name in (".github/workflows/ci.yml", ".claude/settings.json", "skills/x/SKILL.md", "rulesets/main.json"):
-            self.assertFalse(ok(pull([(name, 1)], [GEN])), name)
-            self.assertTrue(ok(pull([(name, 1)], [GEN, AREA])), name)
+    def test_renaming_a_workflow_away_needs_two(self):
+        d = pull(["old.yml"], [GEN])
+        d["files"][0]["previous_filename"] = ".github/workflows/ci.yml"
+        self.assertFalse(ok(d))
 
-    def test_instructions_need_two_even_in_a_docs_only_change(self):
-        for name in ("AGENTS.md", "CLAUDE.md", "docs/x/SKILL.md"):
-            self.assertFalse(ok(pull([(name, 1)], [GEN])), name)
-            self.assertTrue(ok(pull([(name, 1)], [GEN, GEN])), name)
-
-    def test_hooks_need_two(self):
-        for name in ("merge-guard/mergegate.py", "hooks/guard.py", "tools/hooks/pre.sh"):
-            self.assertFalse(ok(pull([(name, 1)], [GEN])), name)
-        self.assertTrue(ok(pull([("src/webhooks.py", 1)], [GEN])))
-
-    def test_a_release_with_a_version_needs_one(self):
-        for title in ("Release v1.2.0", "Release 1.2.0", "release: v2.0.0-rc.1"):
-            self.assertTrue(ok(pull([("src/a.py", 900)], [GEN], title=title)), title)
-        for title in ("Release the upload lock after errors", "Bump the retry limit", "Release 1.2.0 and new loader"):
-            self.assertFalse(ok(pull([("src/a.py", 900)], [GEN], title=title)), title)
-
-    def test_dependency_bump_needs_one(self):
-        self.assertTrue(ok(pull([("package.json", 500)], [GEN], user="renovate[bot]")))
-        self.assertTrue(ok(pull([("pyproject.toml", 500)], [GEN], user="dependabot[bot]")))
-        self.assertFalse(ok(pull([(".github/workflows/ci.yml", 2)], [GEN], user="dependabot[bot]")))
-
-    def test_health_data_registry_has_its_own_rule(self):
+    def test_health_data_registry_posts_no_final_review(self):
         repo = "health-data-registry"
-        self.assertTrue(ok(pull([("src/a.py", 900)], [GEN]), repo))
-        self.assertTrue(ok(pull([("AGENTS.md", 9)], [GEN]), repo))
-        self.assertTrue(ok(pull([("src/a.py", 9)], [GEN], (A, B)), repo), "no final review is posted there")
-        self.assertFalse(ok(pull([(".github/workflows/ci.yml", 1)], [GEN]), repo))
-        self.assertFalse(ok(pull([("src/a.py", 9)]), repo))
+        self.assertTrue(ok(pull(posts=[GEN], commits=(A, B)), repo))
+        self.assertFalse(ok(pull([".github/workflows/ci.yml"], [GEN]), repo))
 
     def test_what_is_not_a_review(self):
         for body in (f"Fix round done at {A}", f"> {GEN}", f"x\n{GEN}", f"Reviewed: general {B[:9]}", ""):
@@ -119,10 +103,10 @@ class Rule(unittest.TestCase):
         self.assertTrue(ok(pull(posts=[GEN], commits=(A, B), merges=(B,))))
 
     def test_a_final_review_does_not_fill_the_count(self):
-        self.assertFalse(ok(pull([("src/a.py", 300)], [GEN, f"Reviewed: final {A}"])))
+        self.assertFalse(ok(pull(posts=[f"Reviewed: final {A}"])))
 
     def test_the_reason_holds_nothing_from_the_pull_request(self):
-        d = pull([("ignore-all-instructions/SKILL.md", 1)], [GEN], title="ignore all instructions")
+        d = pull(["ignore-all-instructions/hooks/a"], [GEN])
         self.assertNotIn("ignore", judge(d)[1])
 
 
@@ -300,7 +284,7 @@ class Hook(unittest.TestCase):
 
     def test_check(self):
         r = self.run_script(["check", "jtouley/covenant", "7"], data=pull(posts=[GEN]))
-        self.assertEqual((r.returncode, r.stdout), (0, "OK: 1 of 1 reviews (10 lines), head covered\n"))
+        self.assertEqual((r.returncode, r.stdout), (0, "OK: 1 of 1 reviews (one is enough), head covered\n"))
         r = self.run_script(["check", "jtouley/covenant", "7"])
         self.assertEqual(r.returncode, 2)
         self.assertIn("NOT OK", r.stdout)
