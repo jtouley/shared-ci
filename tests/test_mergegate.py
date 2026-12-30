@@ -176,6 +176,7 @@ class Calls(unittest.TestCase):
             f'git commit -m "costs \\$({MERGE})"',
             f"echo '$({MERGE})'",
             'echo "today is $(date), then gh pr merge 3"',
+            'git commit -m "At $(date); then gh pr merge 3 (later)"',
         ):
             self.assertEqual(self.sent(command), [], command)
 

@@ -179,6 +179,19 @@ CODE_SENDS = re.compile(r"\b(PUT|POST)\b|(requests|httpx)\.(put|post)|merge_meth
 CODE_TARGET = re.compile(r"repos/([\w.-]+)/([\w.-]+)/pulls/(\d+)/(?:ccr/)?(?:auto_)?merge\b")
 
 
+def substitutions(text):
+    """What is inside each `$(...)` of a double-quoted string, found by matching brackets."""
+    done = 0
+    for m in re.finditer(r"(?<!\\)\$\(", text):
+        if m.start() < done:
+            continue
+        depth, done = 1, m.end()
+        while done < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[done], 0)
+            done += 1
+        yield text[m.end() : done - (not depth)]
+
+
 def commands(text):
     """The simple commands a shell would run, as (words, heredoc bodies). Close enough, not a shell."""
     text = COMMIT_HEREDOC.sub("TEXT", text)  # the usual way to pass a long message: none of it runs
@@ -190,7 +203,7 @@ def commands(text):
             value = re.sub(r'\\(["\\$`])', r"\1", m[kind]) if kind == "double" else m[kind]
             word = (word or "") + value
             if kind == "double":  # `"$(...)"` runs, quoted or not
-                for inner in re.findall(r"(?<!\\)\$\((.*)\)", m[kind], re.S):
+                for inner in substitutions(m[kind]):
                     found += commands(inner)
             continue
         if kind == "join":
