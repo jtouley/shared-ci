@@ -33,10 +33,11 @@ GENERATED = {  # generated files, left out of the line count
 ANY_SIZE = re.compile(  # workflows, rulesets, hooks and agents' instructions: two reviews at any size
     r"^(\.github/workflows/|rulesets/|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
     r"|(^|/)(AGENTS|CLAUDE|SKILL)\.md$"
+    r"|(^|/)hooks/|^merge-guard/mergegate\.py$"
 )
 # Its own rule: no final review is posted, and only a workflow change needs a second review.
 OWN_RULE = {"health-data-registry"}
-RELEASE = re.compile(r"^(release\b|build\(deps|chore\(deps|bump\b)", re.I)
+RELEASE = re.compile(r"^release:?\s+v?\d+(\.\d+)+([-+][\w.]+)?\s*$", re.I)  # "Release v1.2.0", nothing looser
 MARK = re.compile(r"^\s*Reviewed:\s*(general|area[ :][\w ./-]+?|final)\s+@?([0-9a-f]{7,40})\b", re.I)
 
 NEXT = """What to do next:
@@ -45,7 +46,8 @@ NEXT = """What to do next:
 2. After fixes, one final review of the latest commit posts `Reviewed: final <head sha>`.
 3. A review that was already posted without the line may have it added at its top, by editing that post, naming the
    commit it really read. Never write the line for a review nobody did.
-4. If the merge can't wait, tell the owner and stop: the owner can merge."""
+4. If the merge can't wait, tell the owner and stop: the owner can merge.
+The review rules you work under can ask for more reviews than this script checks."""
 
 
 # --- Does the pull request have its reviews? ---
@@ -64,10 +66,10 @@ def required(repo, pr, files):
         if any(n.startswith(".github/workflows/") for n in names):
             return 2, "it changes a workflow"
         return 1, "one review at least"
-    if names and all(DOCS.match(n) for n in names):
-        return 1, "docs only"
     if any(ANY_SIZE.search(n) for n in names):
         return 2, "it changes a workflow, a hook or agent instructions"
+    if names and all(DOCS.match(n) for n in names):
+        return 1, "docs only"
     author = (pr.get("user") or {}).get("login", "")
     if author.startswith(("dependabot", "renovate")) or RELEASE.match(pr["title"]):
         return 1, "a release or dependency bump"
@@ -92,8 +94,8 @@ def judge(repo, pr, files, posts, commits):
         at = [i for i, sha in enumerate(shas) if sha.startswith(hit[1])]
         if at:
             found.append((hit[0], at[-1]))
-    # Two posts of one kind are one review. A final review never fills the count.
-    have = len({kind for kind, _ in found if kind != "final"})
+    # Every marked post is a review, two general ones included. A final review never fills the count.
+    have = sum(kind != "final" for kind, _ in found)
     if have < need:
         return False, f"{have} of {need} reviews ({why})"
     after = [] if repo in OWN_RULE else commits[max(i for _, i in found) + 1 :]

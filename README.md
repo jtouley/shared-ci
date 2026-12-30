@@ -46,6 +46,8 @@ forgetting, not cheating: it counts posts and commits and can't tell who really 
 
 A merge that doesn't name its repo, such as a bare `gh pr merge 3`, is refused until it does, whoever owns the repo.
 
+The review rules an agent works under can ask for more reviews than this script checks.
+
 A review is a PR review or comment by the owner or a collaborator whose first line is `Reviewed: general <sha>`,
 `Reviewed: area <name> <sha>` or `Reviewed: final <sha>`. [mergegate.py](merge-guard/mergegate.py) holds the rule. To
 ask before merging:

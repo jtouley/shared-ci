@@ -67,9 +67,9 @@ class Rule(unittest.TestCase):
         self.assertTrue(ok(pull([("src/a.py", 200)], [GEN, AREA])))
         self.assertTrue(ok(pull([("uv.lock", 900), ("src/a.py", 1)], [GEN])))
 
-    def test_one_kind_twice_is_one_review(self):
-        self.assertFalse(ok(pull([("src/a.py", 300)], [GEN, GEN])))
-        self.assertFalse(ok(pull([("src/a.py", 300)], [AREA, AREA.replace("area ", "Area: ")])))
+    def test_two_general_reviews_are_two(self):
+        self.assertTrue(ok(pull([("src/a.py", 300)], [GEN, GEN])))
+        self.assertFalse(ok(pull([("src/a.py", 300)], [GEN])))
 
     def test_docs_only_and_changes_that_need_two_at_any_size(self):
         self.assertTrue(ok(pull([("docs/a.md", 900)], [GEN])))
@@ -77,9 +77,25 @@ class Rule(unittest.TestCase):
             self.assertFalse(ok(pull([(name, 1)], [GEN])), name)
             self.assertTrue(ok(pull([(name, 1)], [GEN, AREA])), name)
 
+    def test_instructions_need_two_even_in_a_docs_only_change(self):
+        for name in ("AGENTS.md", "CLAUDE.md", "docs/x/SKILL.md"):
+            self.assertFalse(ok(pull([(name, 1)], [GEN])), name)
+            self.assertTrue(ok(pull([(name, 1)], [GEN, GEN])), name)
+
+    def test_hooks_need_two(self):
+        for name in ("merge-guard/mergegate.py", "hooks/guard.py", "tools/hooks/pre.sh"):
+            self.assertFalse(ok(pull([(name, 1)], [GEN])), name)
+        self.assertTrue(ok(pull([("src/webhooks.py", 1)], [GEN])))
+
+    def test_a_release_with_a_version_needs_one(self):
+        for title in ("Release v1.2.0", "Release 1.2.0", "release: v2.0.0-rc.1"):
+            self.assertTrue(ok(pull([("src/a.py", 900)], [GEN], title=title)), title)
+        for title in ("Release the upload lock after errors", "Bump the retry limit", "Release 1.2.0 and new loader"):
+            self.assertFalse(ok(pull([("src/a.py", 900)], [GEN], title=title)), title)
+
     def test_dependency_bump_needs_one(self):
         self.assertTrue(ok(pull([("package.json", 500)], [GEN], user="renovate[bot]")))
-        self.assertTrue(ok(pull([("pyproject.toml", 500)], [GEN], title="chore(deps): bump x")))
+        self.assertTrue(ok(pull([("pyproject.toml", 500)], [GEN], user="dependabot[bot]")))
         self.assertFalse(ok(pull([(".github/workflows/ci.yml", 2)], [GEN], user="dependabot[bot]")))
 
     def test_health_data_registry_has_its_own_rule(self):
@@ -227,6 +243,7 @@ class Hook(unittest.TestCase):
         self.assertIn("0 of 1 reviews", r.stderr)
         self.assertIn("Reviewed: final <head sha>", r.stderr)
         self.assertIn("added at its top", r.stderr)
+        self.assertIn("can ask for more reviews", r.stderr)
 
     def test_passes_with_reviews(self):
         r = self.run_script(["hook"], self.event(MERGE), pull(posts=[GEN]))
