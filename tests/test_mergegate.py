@@ -173,6 +173,10 @@ class Calls(unittest.TestCase):
         looped = "R=repos/jtouley/x; for n in 1 2; do gh api -X PUT $R/pulls/$n/merge -f merge_method=squash; done"
         self.assertEqual(self.sent(looped), [(None, None, None)])
         self.assertEqual(self.sent('curl -X PUT "$API/pulls/40/ccr/auto_merge"'), [(None, None, 40)])
+        number = 'gh api -X PUT "repos/jtouley/x/pulls/$(gh pr view --json number -q .number)/merge"'
+        self.assertEqual(self.sent(number), [("jtouley", "x", None)])
+        repo = 'gh api -X PUT "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/pulls/5/merge"'
+        self.assertEqual(self.sent(repo), [(None, None, 5)])
         query = "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { id } }'"
         self.assertEqual(self.sent(query), [(None, None, None)])
 

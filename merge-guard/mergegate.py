@@ -172,7 +172,7 @@ BEFORE_PROGRAM = set(
 )
 READ_PROGRAM = re.compile(r"gh|curl|(ba|z|da)?sh|python[\d.]*|node")
 # Any address that ends like a merge. The owner and repo are read only when `repos/OWNER/REPO` is written out.
-ENDPOINT = re.compile(r"(\S*)/pulls/([^/\s?]+)/(?:ccr/)?(?:auto_)?merge/?(?:\?\S*)?$")
+ENDPOINT = re.compile(r"(.*?)/pulls/([^/?]+)/(?:ccr/)?(?:auto_)?merge/?(?:\?.*)?$")
 REPO_PATH = re.compile(r"(?:https?://[^/]+/(?:api/v3/)?|/)?repos/(.+)")
 GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge)\s*\(")
 CODE_CALLS = re.compile(r"subprocess|os\.system|\brun\(|check_(call|output)|requests\.|urlopen|httpx\.|Sync\(|fetch\(")
