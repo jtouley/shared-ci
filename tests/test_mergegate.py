@@ -148,6 +148,8 @@ class Calls(unittest.TestCase):
             f"env -u GH_HOST stdbuf -oL {MERGE}",
             f'out="$({MERGE})"; echo "$out"',
             f"echo $((1<<4))\n{MERGE}",
+            f"echo $((1<<n))\n{MERGE}",
+            f"(( x = 1 << shift ))\n{MERGE}",
             f"bash -c '{MERGE}'",
             f"bash <<'EOF'\n{MERGE}\nEOF",
             "gh api -X PUT \\\n  repos/jtouley/covenant/pulls/7/merge",

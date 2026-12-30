@@ -222,8 +222,9 @@ def commands(text):
         if kind == "newline":
             for delimiter, owner in waiting:
                 close = re.compile(rf"^[ \t]*{re.escape(delimiter)}[ \t]*$", re.M).search(text, pos)
-                owner.append(text[pos : close.start() if close else len(text)])
-                pos = close.end() + 1 if close else len(text)
+                if close:  # no closing line: it was a shift such as `$((1<<n))`, so nothing is skipped
+                    owner.append(text[pos : close.start()])
+                    pos = close.end() + 1
             waiting = []
     if word is not None:
         words.append(word)
