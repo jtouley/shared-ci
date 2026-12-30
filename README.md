@@ -40,7 +40,8 @@ on it. It looks only at tool calls that send a merge, in jtouley's repos, and le
 check a merge (offline, no `gh`), it refuses that merge and says so; the owner can always merge. It stops an agent
 forgetting, not cheating: it counts posts and commits and can't tell who really wrote a review. It also doesn't see:
 
-- a merge sent from a script file, through `eval`, backticks or a variable;
+- a merge sent from a script file, through `eval` or backticks, or with its whole address in a variable. An address
+  that still ends in `/pulls/N/merge`, such as `$REPO/pulls/3/merge`, is refused until it is written out;
 - commits pushed after auto-merge was switched on;
 - what a merge commit changed after the last review, conflict fixes included.
 

@@ -113,8 +113,6 @@ def gh(path):
         r = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=20)
     except FileNotFoundError:
         raise CannotCheck("the `gh` command is not installed") from None
-    except subprocess.TimeoutExpired:
-        raise CannotCheck("GitHub did not answer in time") from None
     if r.returncode:
         status = re.search(r"HTTP \d{3}", r.stderr)
         raise CannotCheck(f"`gh api` failed ({status[0] if status else 'no answer from GitHub'})")
@@ -169,12 +167,13 @@ TOKEN = re.compile(
     re.X | re.S,
 )
 COMMIT_HEREDOC = re.compile(r"""\$\(cat <<-?[ \t]*['"]?(\w+)['"]?\n.*?\n[ \t]*\1[ \t]*\n[ \t]*\)""", re.S)
-BEFORE_PROGRAM = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "time", "nohup", "sudo"}
-BEFORE_PROGRAM |= {"env", "command", "exec", "timeout", "xargs", "nice", "stdbuf"}
-READ_PROGRAM = re.compile(r"gh|curl|(ba|z|da)?sh|python[\d.]*|node")
-ENDPOINT = re.compile(
-    r"(?:https?://[^/]+/(?:api/v3/)?|/)?repos/(.+?)/pulls/([^/?]+)/(?:ccr/)?(?:auto_)?merge/?(?:\?.*)?$"
+BEFORE_PROGRAM = set(
+    "do then else elif if while until ! { time nohup sudo env command exec timeout xargs nice stdbuf".split()
 )
+READ_PROGRAM = re.compile(r"gh|curl|(ba|z|da)?sh|python[\d.]*|node")
+# Any address that ends like a merge. The owner and repo are read only when `repos/OWNER/REPO` is written out.
+ENDPOINT = re.compile(r"(\S*)/pulls/([^/\s?]+)/(?:ccr/)?(?:auto_)?merge/?(?:\?\S*)?$")
+REPO_PATH = re.compile(r"(?:https?://[^/]+/(?:api/v3/)?|/)?repos/(.+)")
 GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge)\s*\(")
 CODE_CALLS = re.compile(r"subprocess|os\.system|\brun\(|check_(call|output)|requests\.|urlopen|httpx\.|Sync\(|fetch\(")
 CODE_SENDS = re.compile(r"\b(PUT|POST)\b|(requests|httpx)\.(put|post)|merge_method")
@@ -294,8 +293,11 @@ def request(args, program):
         return [(None, None, None)]
     if (method or ("POST" if has_fields else "GET")).lstrip("=").upper() not in ("PUT", "POST"):
         return []
-    found = filter(None, map(ENDPOINT.match, plain))
-    return [(*owner_and_name(m[1].split("/")), number_or_none(m[2])) for m in found]
+    merges = []
+    for m in filter(None, map(ENDPOINT.match, plain)):
+        path = REPO_PATH.fullmatch(m[1])
+        merges.append((*owner_and_name(path[1].split("/") if path else []), number_or_none(m[2])))
+    return merges
 
 
 def code_merges(code):
@@ -316,7 +318,7 @@ def program_index(words):
     return len(words)
 
 
-def shell_merges(text, depth=0):
+def shell_merges(text):
     merges = []
     for words, bodies in commands(text):
         i = program_index(words)
@@ -339,8 +341,8 @@ def shell_merges(text, depth=0):
             for part in code:
                 if not is_shell:
                     merges += code_merges(part)
-                elif depth < 3:
-                    merges += shell_merges(part, depth + 1)
+                else:
+                    merges += shell_merges(part)
     return merges
 
 

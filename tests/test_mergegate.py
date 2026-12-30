@@ -168,12 +168,18 @@ class Calls(unittest.TestCase):
         self.assertEqual(self.sent("gh pr merge --squash"), [(None, None, None)])
         loop = "for n in 1 2; do gh api -X PUT repos/jtouley/x/pulls/$n/merge; done"
         self.assertEqual(self.sent(loop), [("jtouley", "x", None)])
+        held = "P=repos/jtouley/playbook; gh api -X PUT $P/pulls/40/merge -f merge_method=squash -f sha=abc"
+        self.assertEqual(self.sent(held), [(None, None, 40)])
+        looped = "R=repos/jtouley/x; for n in 1 2; do gh api -X PUT $R/pulls/$n/merge -f merge_method=squash; done"
+        self.assertEqual(self.sent(looped), [(None, None, None)])
+        self.assertEqual(self.sent('curl -X PUT "$API/pulls/40/ccr/auto_merge"'), [(None, None, 40)])
         query = "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { id } }'"
         self.assertEqual(self.sent(query), [(None, None, None)])
 
     def test_ordinary_commands_send_nothing(self):
         for command in (
             "ls",
+            "P=repos/jtouley/playbook; gh api $P/pulls/40/merge",
             "git merge main",
             "git log --grep 'pr merge'",
             "gh api repos/jtouley/x/pulls/3/merge",
