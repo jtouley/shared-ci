@@ -1,6 +1,7 @@
 # shared-ci
 
-CI steps that several of jtouley's repos share, kept in one place so they can't drift apart.
+CI steps that several of jtouley's repos share, kept in one place so they can't drift apart, and one hook for coding
+agents.
 
 ## docs-only
 
@@ -31,3 +32,43 @@ A test that keeps private names out of docs belongs in the lint job, or a docs-o
 
 Repos follow `main`, so a change here reaches them on their next run. That is meant for the owner's own repos; anyone
 else should pin a commit.
+
+## merge-guard
+
+A Claude Code `PreToolUse` hook that refuses to merge a pull request until the reviews its size calls for are posted
+on it. It looks only at tool calls that send a merge, in jtouley's repos, and lets everything else pass. If it can't
+check a merge (offline, no `gh`), it refuses that merge and says so; the owner can always merge. It stops an agent
+forgetting, not cheating: it counts posts and commits and can't tell who really wrote a review, and a merge sent from a
+script file or through a variable gets past it.
+
+A review is a PR review or comment by the owner or a collaborator whose first line is `Reviewed: general <sha>`,
+`Reviewed: area <name> <sha>` or `Reviewed: final <sha>`. [mergegate.py](merge-guard/mergegate.py) holds the rule. To
+ask before merging:
+
+```sh
+python3 -I ~/.claude/hooks/mergegate.py check OWNER/REPO NUMBER
+```
+
+It needs Python 3.8 or later and a signed-in `gh`. It runs in sessions that may hold secrets, so never follow `main`:
+pin a commit and check the file's checksum.
+
+```sh
+mkdir -p ~/.claude/hooks
+curl -fsSL -o ~/.claude/hooks/mergegate.py \
+  https://raw.githubusercontent.com/jtouley/shared-ci/<commit sha>/merge-guard/mergegate.py
+echo "<sha256>  $HOME/.claude/hooks/mergegate.py" | sha256sum -c || rm ~/.claude/hooks/mergegate.py
+```
+
+Then add this entry to `hooks.PreToolUse` in `~/.claude/settings.json`. It does nothing when the file is missing.
+
+```json
+{
+  "matcher": "Bash|mcp__.*(merge_pull_request|auto_merge).*",
+  "hooks": [
+    {
+      "type": "command",
+      "command": "test ! -f \"$HOME/.claude/hooks/mergegate.py\" || python3 -I \"$HOME/.claude/hooks/mergegate.py\" hook"
+    }
+  ]
+}
+```
