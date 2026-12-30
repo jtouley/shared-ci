@@ -69,7 +69,8 @@ class Rule(unittest.TestCase):
         for name in (
             ".github/workflows/ci.yml",
             "rulesets/main.json",
-            ".github/rulesets/main.json",
+            "docs/dev/rulesets/main.json",
+            "docs-only/action.yml",
             ".pre-commit-config.yaml",
             ".claude/settings.json",
             ".claude/hooks/a.sh",

@@ -25,7 +25,7 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # whose posts count
 
 # One review is enough, whatever the size. A change to one of these needs two.
 TWO = re.compile(
-    r"^(\.github/workflows/|(\.github/)?rulesets/|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
+    r"^(\.github/workflows/|(.*/)?rulesets/.*\.json$|(.*/)?action\.ya?ml$|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
     r"|(^|/)hooks/|^merge-guard/mergegate\.py$"
 )
 NO_FINAL = {"health-data-registry"}  # its own rules: no final review is posted
