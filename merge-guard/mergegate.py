@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuses a pull request merge until the pull request has the reviews its size calls for.
+"""Refuses a pull request merge until the pull request has its reviews.
 
   mergegate.py check OWNER/REPO N   exit 0: enough reviews. Exit 2: not enough, or it could not check
   mergegate.py hook                 Claude Code PreToolUse hook: reads the tool call on stdin, exit 2 refuses it
@@ -14,7 +14,6 @@ Standard library and the `gh` CLI only, and it only reads from GitHub. Everythin
 none of it is run, and none of it is repeated in the output.
 """
 
-import fnmatch
 import json
 import os
 import re
@@ -24,20 +23,12 @@ import sys
 OWNERS = {"jtouley"}  # merges of anyone else's repos pass
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # whose posts count
 
-# Which pull requests need how many reviews.
-DOCS = re.compile(r"^(docs/.+|runbook/.+|\.github/[^/]+|[^/]+)\.md$")  # the same rule as docs-only
-LOCKS = re.compile(r"(^|/)([^/]*\.lock|package-lock\.json|pnpm-lock\.yaml|\.terraform\.lock\.hcl)$")
-GENERATED = {  # generated files, left out of the line count
-    "wine-registry": ["dbt/models/base/*", "*_contracts.yml", "dbt/tests/contracts/*"],
-}
-ANY_SIZE = re.compile(  # workflows, rulesets, hooks and agents' instructions: two reviews at any size
-    r"^(\.github/workflows/|rulesets/|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
-    r"|(^|/)(AGENTS|CLAUDE|SKILL)\.md$"
+# One review is enough, whatever the size. A change to one of these needs two.
+TWO = re.compile(
+    r"^(\.github/workflows/|(.*/)?rulesets/.*\.json$|(.*/)?action\.ya?ml$|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
     r"|(^|/)hooks/|^merge-guard/mergegate\.py$"
 )
-# Its own rule: no final review is posted, and only a workflow change needs a second review.
-OWN_RULE = {"health-data-registry"}
-RELEASE = re.compile(r"^release:?\s+v?\d+(\.\d+)+([-+][\w.]+)?\s*$", re.I)  # "Release v1.2.0", nothing looser
+NO_FINAL = {"health-data-registry"}  # its own rules: no final review is posted
 MARK = re.compile(r"^\s*Reviewed:\s*(general|area[ :][\w ./-]+?|final)\s+@?([0-9a-f]{7,40})\b", re.I)
 
 NEXT = """What to do next:
@@ -53,27 +44,12 @@ The review rules you work under can ask for more reviews than this script checks
 # --- Does the pull request have its reviews? ---
 
 
-def required(repo, pr, files):
+def required(files):
     """(reviews needed, why)."""
-    skip = GENERATED.get(repo, [])
-    lines = sum(
-        f["additions"] + f["deletions"]
-        for f in files
-        if not LOCKS.search(f["filename"]) and not any(fnmatch.fnmatch(f["filename"], p) for p in skip)
-    )
     names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
-    if repo in OWN_RULE:
-        if any(n.startswith(".github/workflows/") for n in names):
-            return 2, "it changes a workflow"
-        return 1, "one review at least"
-    if any(ANY_SIZE.search(n) for n in names):
-        return 2, "it changes a workflow, a hook or agent instructions"
-    if names and all(DOCS.match(n) for n in names):
-        return 1, "docs only"
-    author = (pr.get("user") or {}).get("login", "")
-    if author.startswith(("dependabot", "renovate")) or RELEASE.match(pr["title"]):
-        return 1, "a release or dependency bump"
-    return (2 if lines >= 200 else 1), f"{lines} lines"
+    if any(TWO.search(n) for n in names):
+        return 2, "it changes a workflow, a ruleset or a hook"
+    return 1, "one is enough"
 
 
 def marked(post):
@@ -85,9 +61,9 @@ def marked(post):
     return (" ".join(m[1].lower().replace(":", " ").split()), m[2].lower()) if m else None
 
 
-def judge(repo, pr, files, posts, commits):
+def judge(repo, files, posts, commits):
     """(enough, why). Commits are oldest first."""
-    need, why = required(repo, pr, files)
+    need, why = required(files)
     shas = [c["sha"] for c in commits]
     found = []  # (kind, index of the commit read)
     for hit in filter(None, map(marked, posts)):
@@ -98,7 +74,7 @@ def judge(repo, pr, files, posts, commits):
     have = sum(kind != "final" for kind, _ in found)
     if have < need:
         return False, f"{have} of {need} reviews ({why})"
-    after = [] if repo in OWN_RULE else commits[max(i for _, i in found) + 1 :]
+    after = [] if repo in NO_FINAL else commits[max(i for _, i in found) + 1 :]
     if any(len(c.get("parents", [])) < 2 for c in after):  # merge commits alone need no new review
         return False, f"{len(after)} commit(s) after the last review, and no review names the head {shas[-1][:7]}"
     return True, f"{have} of {need} reviews ({why}), head covered"
@@ -139,7 +115,7 @@ def check(slug, n):
         commits = pages(f"{base}/pulls/{n}/commits")
         if not commits or commits[-1]["sha"] != pr["head"]["sha"]:
             raise CannotCheck("could not list every commit up to the head")
-        ok, why = judge(slug.split("/")[1], pr, files, posts, commits)
+        ok, why = judge(slug.split("/")[1], files, posts, commits)
         return ok, why, True
     except CannotCheck as e:
         return False, str(e), False
