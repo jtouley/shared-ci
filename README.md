@@ -66,6 +66,8 @@ initial reviews are older. Reviews of commits no longer on the branch lose credi
 Keep the PR in draft until reviewers are done. GitHub statuses update asynchronously.
 The check reads declarations, not the meaning of a fix or its evidence. GitHub review timestamps reflect submission,
 so post a new review for new findings. Use a new final after editing blockers.
+If a fix failed or brought a new blocker, the final says `must fix: <count>` and lists those IDs; a later clean final
+clears them.
 
 **Rollout.** Start using the counted headers before upgrading. On open PRs edit old `Reviewed:` lines to include
 counts and IDs. Missing or malformed declarations stay pending when rechecked. The shared action runs on the next
@@ -83,5 +85,6 @@ is on. A label can't prove who set it: agents that use the owner's account can a
 posts and can't tell who wrote them, and a pull request that edits workflows can set a status itself. It stops
 forgetting, not cheating.
 
-Pull requests with the same head share one status. Forks and Dependabot get a read-only token, so their pull requests have no
-status, which blocks where it is required, until the owner comments, for example with the review line.
+Pull requests with the same head share one status. Forks and Dependabot get a read-only token, so their pull
+requests have no status, which blocks where it is required, until the owner comments, for example with the review
+line. On a pull request from a fork, a new comment is what re-runs the check.

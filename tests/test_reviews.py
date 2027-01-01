@@ -129,7 +129,9 @@ class Rule(unittest.TestCase):
                     self.assertFalse(enough)
                     self.assertLessEqual(len(why), 140)  # the status is cut there
                     line = why.split('"')[1]
-                    self.assertEqual(line, f"Reviewed: {kind} {sha}{CLEAN}")
+                    count = "0" if kind == "final" else "<count>"  # the reviewer's verdict to give
+                    self.assertEqual(line, f"Reviewed: {kind} {sha}, must fix: {count}")
+                    line = line.replace("<count>", "0")
                     self.assertEqual(g.marked(post(line))[:2], (kind, sha))
                     posts = [*posts, line]
                 self.assertTrue(ok(pull(files, posts, commits=(A, B)), fork=fork))
@@ -199,6 +201,57 @@ class Rule(unittest.TestCase):
         self.assertFalse(ok(pull(posts=[GEN, later], commits=(A, B))))
 
 
+    def test_a_header_written_slightly_differently_is_reported(self):
+        sha = A[:9]
+        for body in (
+            f"**Reviewed**: general {sha}{CLEAN}",
+            f"Reviewed : general {sha}{CLEAN}",
+            f"Reviewed general {sha}{CLEAN}",
+            f"- Reviewed: general {sha}{CLEAN}",
+            f"## Review\n\nReviewed: general {sha}{CLEAN}",
+            "Two problems.\n\nmust fix: 2",
+            "**Must fix:** 1",
+        ):
+            self.assertIn("edit the review header", judge(pull(posts=[GEN, body]))[1], body)
+        self.assertTrue(ok(pull(posts=[f"\n\n{GEN}"])), "blank lines above still count")
+
+    def test_talk_about_reviews_is_ignored(self):
+        for body in (
+            "Reviewed the final diff, looks right.",
+            "Reviewed general approach with the team.",
+            "## Review notes\n\nThe reviewed code is fine.",
+            f"> Reviewed general {A[:9]}\n> must fix: 2\n\nAnswered above.",
+            "The status asks for `must fix: 1` here.",
+            "```\nmust fix: 1\n```",
+            "must fix: 0 is what a clean review says.",
+        ):
+            self.assertTrue(ok(pull(posts=[GEN, body])), body)
+        self.assertTrue(ok(pull(posts=[GEN, post("must fix: 1", "NONE")])))
+
+    def test_finding_lines_as_bullets_or_bold(self):
+        for raised, done in (("- F1: x", "- Resolved F1: t"), ("**F1:** x", "**Resolved F1:** t"),
+                             ("**F1**: x", "**Resolved F1**: t"), ("* **F1:** x", "- **Resolved F1:** t")):
+            block = BLOCK.replace("F1: wrong result", raised)
+            self.assertTrue(ok(pull(posts=[block, f"{FINAL_B}\n{done}"], commits=(A, B))), raised)
+
+    def test_a_final_can_say_a_finding_is_still_open_or_new(self):
+        def at(body, second):
+            return post(body, created_at=f"2027-01-01T00:00:0{second}Z")
+
+        first = at(BLOCK, 1)
+        for found in ("F1: still wrong", "F3: new"):
+            still = at(f"Reviewed: final {B}, must fix: 1\n{found}", 3)
+            answer = f"{FINAL_B}\nResolved F1: t" + ("\nResolved F3: t" if "F3" in found else "")
+            # Reviews and comments are listed apart, so a final can be read before the review it follows.
+            for posts in ([first, still], [still, first]):
+                self.assertIn("Resolved", judge(pull(posts=posts, commits=(A, B)))[1])
+                self.assertFalse(ok(pull(posts=[*posts, at(answer, 2)], commits=(A, B))))
+                self.assertTrue(ok(pull(posts=[*posts, at(answer, 4)], commits=(A, B))))
+
+    def test_two_first_reviews_using_one_id_are_told_which(self):
+        self.assertIn("F1", judge(pull(posts=[BLOCK, BLOCK.replace("general", "area data")]))[1])
+
+
 class Script(unittest.TestCase):
     def run_script(self, data):
         with tempfile.TemporaryDirectory() as tmp:
@@ -217,7 +270,7 @@ class Script(unittest.TestCase):
         code, sent = self.run_script(pull(commits=(A, B)))
         self.assertEqual((code, sent["sha"], sent["state"]), (0, B, "pending"))
         self.assertEqual(
-            sent["description"], f'needs a review whose first line is "Reviewed: general {B[:7]}{CLEAN}"'
+            sent["description"], f'review needs first line "Reviewed: general {B[:7]}, must fix: <count>"'
         )
         code, sent = self.run_script(pull(posts=[GEN]))
         self.assertEqual((code, sent["state"]), (0, "success"))
