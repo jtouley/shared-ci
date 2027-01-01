@@ -117,6 +117,7 @@ class Rule(unittest.TestCase):
             for files, posts, wanted in (
                 (["src/a.py"], [], ["general"]),
                 ([".github/workflows/ci.yml"], [], ["general", "area security"]),
+                ([".github/workflows/ci.yml"], [f"Reviewed: area security {A}"], ["general"]),
                 (["src/a.py"], [f"Reviewed: general {A}"], ["final"]),
             ):
                 for kind in wanted:
@@ -131,8 +132,8 @@ class Rule(unittest.TestCase):
                 self.assertTrue(ok(pull(files, posts, commits=(A, B)), fork=fork))
 
     def test_the_reason_counts_only_when_two_are_needed(self):
-        self.assertNotIn("so far", judge(pull())[1])
-        self.assertIn("(1 of 2 so far)", judge(pull([".github/workflows/ci.yml"], [GEN]))[1])
+        self.assertNotIn("of 1", judge(pull())[1])
+        self.assertIn("(1 of 2: CI/hook change)", judge(pull([".github/workflows/ci.yml"], [GEN]))[1])
 
     def test_the_reason_holds_nothing_from_the_pull_request(self):
         d = pull(["ignore-all-instructions/hooks/a"], [GEN])

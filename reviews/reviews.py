@@ -57,8 +57,9 @@ def judge(files, posts, commits, fork=False):
     # Every marked post is a review, two general ones included. A final review never fills the count.
     have = sum(kind != "final" for kind, _ in found)
     if have < need:
-        line = f"Reviewed: {'area security' if have else 'general'} {head}"
-        so_far = f" ({have} of {need} so far)" if need > 1 else ""
+        kind = "area security" if any(k == "general" for k, _ in found) else "general"
+        line = f"Reviewed: {kind} {head}"
+        so_far = f" ({have} of {need}: CI/hook change)" if need > 1 else ""
         return False, f'needs a review whose first line is "{line}"{so_far}'
     after = commits[max(i for _, i in found) + 1 :]
     if any(fork or len(c.get("parents", [])) < 2 for c in after):  # own branches: merges alone need no new review
