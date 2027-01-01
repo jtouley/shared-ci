@@ -22,7 +22,7 @@ jobs:
     concurrency:
       group: reviews-${{ github.event.pull_request.number || github.event.issue.number }}
     permissions:
-      pull-requests: read
-      statuses: write
+      pull-requests: read # lists the reviews, comments, files and commits
+      statuses: write # sets the Reviews status
     steps:
       - uses: jtouley/shared-ci/reviews@main # zizmor: ignore[unpinned-uses] the owner's own repo
