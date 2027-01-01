@@ -112,10 +112,27 @@ class Rule(unittest.TestCase):
     def test_a_final_review_does_not_fill_the_count(self):
         self.assertFalse(ok(pull(posts=[f"Reviewed: final {A}"])))
 
-    def test_the_reason_says_what_is_missing(self):
-        self.assertEqual(judge(pull())[1], f"waiting for a review of {A[:7]}")
-        self.assertIn("1 of 2 so far", judge(pull([".github/workflows/ci.yml"], [GEN]))[1])
-        self.assertIn(f"final review of {B[:7]}", judge(pull(posts=[GEN], commits=(A, B)))[1])
+    def test_posting_the_line_asked_for_turns_it_green(self):
+        for fork, sha in ((False, B[:7]), (True, B)):
+            for files, posts, wanted in (
+                (["src/a.py"], [], ["general"]),
+                ([".github/workflows/ci.yml"], [], ["general", "area security"]),
+                (["src/a.py"], [f"Reviewed: general {A}"], ["final"]),
+            ):
+                for kind in wanted:
+                    d = pull(files, posts, commits=(A, B))
+                    enough, why = judge(d, fork=fork)
+                    self.assertFalse(enough)
+                    self.assertLessEqual(len(why), 140)  # the status is cut there
+                    line = why.split('"')[1]
+                    self.assertEqual(line, f"Reviewed: {kind} {sha}")
+                    self.assertEqual(g.marked(post(line)), (kind, sha))
+                    posts = [*posts, line]
+                self.assertTrue(ok(pull(files, posts, commits=(A, B)), fork=fork))
+
+    def test_the_reason_counts_only_when_two_are_needed(self):
+        self.assertNotIn("so far", judge(pull())[1])
+        self.assertIn("(1 of 2 so far)", judge(pull([".github/workflows/ci.yml"], [GEN]))[1])
 
     def test_the_reason_holds_nothing_from_the_pull_request(self):
         d = pull(["ignore-all-instructions/hooks/a"], [GEN])
@@ -139,7 +156,7 @@ class Script(unittest.TestCase):
     def test_sets_the_status_on_the_head(self):
         code, sent = self.run_script(pull(commits=(A, B)))
         self.assertEqual((code, sent["sha"], sent["state"]), (0, B, "pending"))
-        self.assertEqual(sent["description"], f"waiting for a review of {B[:7]}")
+        self.assertEqual(sent["description"], f'needs a review whose first line is "Reviewed: general {B[:7]}"')
         code, sent = self.run_script(pull(posts=[GEN]))
         self.assertEqual((code, sent["state"]), (0, "success"))
 

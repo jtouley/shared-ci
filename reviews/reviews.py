@@ -48,7 +48,7 @@ def judge(files, posts, commits, fork=False):
     """(enough, why). Commits are oldest first."""
     need, why = required(files)
     shas = [c["sha"] for c in commits]
-    head = shas[-1][:7]
+    head = shas[-1] if fork else shas[-1][:7]  # as a review line must name it
     found = []  # (kind, index of the commit read)
     for hit in filter(None, map(marked, posts)):
         at = [i for i, sha in enumerate(shas) if (sha == hit[1] if fork else sha.startswith(hit[1]))]
@@ -57,12 +57,12 @@ def judge(files, posts, commits, fork=False):
     # Every marked post is a review, two general ones included. A final review never fills the count.
     have = sum(kind != "final" for kind, _ in found)
     if have < need:
-        if need == 1:
-            return False, f"waiting for a review of {head}"
-        return False, f"waiting for a review of {head}: {have} of {need} so far, as {why}"
+        line = f"Reviewed: {'area security' if have else 'general'} {head}"
+        so_far = f" ({have} of {need} so far)" if need > 1 else ""
+        return False, f'needs a review whose first line is "{line}"{so_far}'
     after = commits[max(i for _, i in found) + 1 :]
     if any(fork or len(c.get("parents", [])) < 2 for c in after):  # own branches: merges alone need no new review
-        return False, f"waiting for a final review of {head}: new commits since the last review"
+        return False, f'new commits: needs a review whose first line is "Reviewed: final {head}"'
     return True, f"{have} of {need} reviews ({why})"
 
 
