@@ -1,5 +1,5 @@
 """reviews/reviews.py: the rule, and the script with a stand-in for `gh`.
-Standard library only: python3 -m unittest discover tests"""
+python3 -m unittest discover tests. Needs PyYAML, which GitHub's runners have."""
 
 import json
 import os
@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import yaml
 
 SCRIPT = Path(__file__).parents[1] / "reviews" / "reviews.py"
 sys.path.insert(0, str(SCRIPT.parent))
@@ -316,6 +318,19 @@ class Script(unittest.TestCase):
             self.assertNotEqual(code, 0)
             self.assertEqual(sent["state"], "pending")
             self.assertIn("could not check", sent["description"])
+
+
+class Workflow(unittest.TestCase):
+    def test_a_change_that_can_undo_a_green_status_refreshes_it(self):
+        text = (SCRIPT.parents[1] / ".github" / "workflows" / "reviews.yml").read_text()
+        on = yaml.load(text, Loader=yaml.BaseLoader)["on"]  # BaseLoader: YAML 1.1 reads a bare `on` as true
+        for event, kind, why in (
+            ("pull_request", "edited", "a changed base"),
+            ("pull_request_review", "dismissed", "a removed review"),
+            ("issue_comment", "deleted", "a removed review"),
+        ):
+            with self.subTest(why, event=event):
+                self.assertIn(kind, on[event]["types"])
 
 
 if __name__ == "__main__":
