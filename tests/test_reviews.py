@@ -42,9 +42,12 @@ def post(body, who="OWNER", **more):
     return {"body": body, "author_association": who, **more}
 
 
-def pull(files=("src/a.py",), posts=(), commits=(A,), merges=(), labels=()):
+def pull(files=("src/a.py",), posts=(), commits=(A,), merges=(), labels=(), head_repo="jtouley/covenant"):
     return {
-        "pr": {"head": {"sha": commits[-1]}, "labels": [{"name": n} for n in labels]},
+        "pr": {
+            "head": {"sha": commits[-1], "repo": head_repo and {"full_name": head_repo}},
+            "labels": [{"name": n} for n in labels],
+        },
         "files": [{"filename": n} for n in files],
         "reviews": [],
         "comments": [post(p) if isinstance(p, str) else p for p in posts],
@@ -52,12 +55,12 @@ def pull(files=("src/a.py",), posts=(), commits=(A,), merges=(), labels=()):
     }
 
 
-def judge(d, repo="covenant"):
-    return g.judge(repo, d["files"], d["reviews"] + d["comments"], d["commits"])
+def judge(d, repo="covenant", **fork):
+    return g.judge(repo, d["files"], d["reviews"] + d["comments"], d["commits"], **fork)
 
 
-def ok(d, repo="covenant"):
-    return judge(d, repo)[0]
+def ok(d, repo="covenant", **fork):
+    return judge(d, repo, **fork)[0]
 
 
 class Rule(unittest.TestCase):
@@ -107,6 +110,14 @@ class Rule(unittest.TestCase):
         self.assertTrue(ok(pull(posts=[GEN, FINAL_B], commits=(A, B))))
         self.assertTrue(ok(pull(posts=[GEN], commits=(A, B), merges=(B,))))
 
+    def test_on_a_fork_a_review_names_the_full_sha(self):
+        self.assertFalse(ok(pull(posts=[GEN]), fork=True))
+        self.assertTrue(ok(pull(posts=[f"Reviewed: general {A}"]), fork=True))
+
+    def test_on_a_fork_health_data_registry_needs_a_final_review(self):
+        d = pull(posts=[f"Reviewed: general {A}"], commits=(A, B))
+        self.assertFalse(ok(d, "health-data-registry", fork=True))
+
     def test_a_final_review_does_not_fill_the_count(self):
         self.assertFalse(ok(pull(posts=[f"Reviewed: final {A}"])))
 
@@ -140,6 +151,18 @@ class Script(unittest.TestCase):
         self.assertEqual(sent["description"], f"waiting for a review of {B[:7]}")
         code, sent = self.run_script(pull(posts=[GEN]))
         self.assertEqual((code, sent["state"]), (0, "success"))
+
+    def test_a_fork_needs_a_final_review_after_a_merge_commit(self):
+        for head_repo in ("someone/covenant", None):  # None: the fork is gone
+            d = pull(posts=[f"Reviewed: general {A}"], commits=(A, B), merges=(B,), head_repo=head_repo)
+            self.assertEqual(self.run_script(d)[1]["state"], "pending", head_repo)
+        posts = [f"Reviewed: general {A}", FINAL_B]
+        d = pull(posts=posts, commits=(A, B), merges=(B,), head_repo="someone/covenant")
+        self.assertEqual(self.run_script(d)[1]["state"], "success")
+
+    def test_the_repos_own_branch_needs_none_after_a_merge_commit(self):
+        d = pull(posts=[GEN], commits=(A, B), merges=(B,))
+        self.assertEqual(self.run_script(d)[1]["state"], "success")
 
     def test_reads_every_page(self):
         self.assertEqual(self.run_script(pull(posts=["hello"] * 100 + [GEN]))[1]["state"], "success")
