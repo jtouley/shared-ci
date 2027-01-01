@@ -56,6 +56,8 @@ is on. A label can't prove who set it: agents that use the owner's account can a
 posts and can't tell who wrote them, and a pull request that edits workflows can set a status itself. It stops
 forgetting, not cheating.
 
+It turns green when a review is posted, whatever the review found. So turn on auto-merge only once the fixes are checked.
+
 On a branch of the repo itself it does not see what a merge commit changed, conflict fixes included. Pull requests
 with the same head share one status. Forks and Dependabot get a read-only token, so their pull requests have no
 status, which blocks where it is required, until the owner comments, for example with the review line.
