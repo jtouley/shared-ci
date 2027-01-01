@@ -39,7 +39,7 @@ merges it. Green when it has them; pending, with the reason, when not.
 
 A review is a PR review or comment by the owner or a collaborator whose first line is `Reviewed: general <sha>`,
 `Reviewed: area <name> <sha>` or `Reviewed: final <sha>`, naming the commit read (the full SHA is best; a fork's
-pull request counts no other). One is needed, two when the pull request changes a workflow, action, ruleset or hook.
+pull request counts no other). One is needed, also when the pull request changes a workflow, action, ruleset or hook.
 After a new commit, a review must name the new head; on a branch of the repo itself, merge commits alone don't ask
 for that. [reviews.py](reviews/reviews.py) holds the rule.
 
