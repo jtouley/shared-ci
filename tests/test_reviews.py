@@ -14,8 +14,11 @@ sys.path.insert(0, str(SCRIPT.parent))
 import reviews as g  # noqa: E402
 
 A, B = "a" * 40, "b" * 40
-GEN, AREA = f"Reviewed: general {A[:9]}", f"Reviewed: area security {A[:9]}"
-FINAL_B = f"Reviewed: final {B}"
+CLEAN = ", must fix: 0"
+GEN, AREA = f"Reviewed: general {A[:9]}{CLEAN}", f"Reviewed: area security {A[:9]}{CLEAN}"
+BLOCK = f"Reviewed: general {A[:9]}, must fix: 1\nF1: wrong result"
+
+FINAL_B = f"Reviewed: final {B}{CLEAN}"
 
 # Answers `gh api PATH` from the JSON file named in GH_FIXTURE, and notes each status it is sent.
 FAKE_GH = f"""#!{sys.executable}
@@ -103,22 +106,22 @@ class Rule(unittest.TestCase):
     def test_commits_after_the_review(self):
         self.assertFalse(ok(pull(posts=[GEN], commits=(A, B))))
         self.assertTrue(ok(pull(posts=[GEN, FINAL_B], commits=(A, B))))
-        self.assertTrue(ok(pull(posts=[GEN], commits=(A, B), merges=(B,))))
+        self.assertFalse(ok(pull(posts=[GEN], commits=(A, B), merges=(B,))))
 
     def test_on_a_fork_a_review_names_the_full_sha(self):
         self.assertFalse(ok(pull(posts=[GEN]), fork=True))
-        self.assertTrue(ok(pull(posts=[f"Reviewed: general {A}"]), fork=True))
+        self.assertTrue(ok(pull(posts=[f"Reviewed: general {A}{CLEAN}"]), fork=True))
 
     def test_a_final_review_does_not_fill_the_count(self):
-        self.assertFalse(ok(pull(posts=[f"Reviewed: final {A}"])))
+        self.assertFalse(ok(pull(posts=[f"Reviewed: final {A}{CLEAN}"])))
 
     def test_posting_the_line_asked_for_turns_it_green(self):
         for fork, sha in ((False, B[:7]), (True, B)):
             for files, posts, wanted in (
                 (["src/a.py"], [], ["general"]),
                 ([".github/workflows/ci.yml"], [], ["general", "area security"]),
-                ([".github/workflows/ci.yml"], [f"Reviewed: area security {A}"], ["general"]),
-                (["src/a.py"], [f"Reviewed: general {A}"], ["final"]),
+                ([".github/workflows/ci.yml"], [f"Reviewed: area security {A}{CLEAN}"], ["general", "final"]),
+                (["src/a.py"], [f"Reviewed: general {A}{CLEAN}"], ["final"]),
             ):
                 for kind in wanted:
                     d = pull(files, posts, commits=(A, B))
@@ -126,8 +129,8 @@ class Rule(unittest.TestCase):
                     self.assertFalse(enough)
                     self.assertLessEqual(len(why), 140)  # the status is cut there
                     line = why.split('"')[1]
-                    self.assertEqual(line, f"Reviewed: {kind} {sha}")
-                    self.assertEqual(g.marked(post(line)), (kind, sha))
+                    self.assertEqual(line, f"Reviewed: {kind} {sha}{CLEAN}")
+                    self.assertEqual(g.marked(post(line))[:2], (kind, sha))
                     posts = [*posts, line]
                 self.assertTrue(ok(pull(files, posts, commits=(A, B)), fork=fork))
 
@@ -138,6 +141,53 @@ class Rule(unittest.TestCase):
     def test_the_reason_holds_nothing_from_the_pull_request(self):
         d = pull(["ignore-all-instructions/hooks/a"], [GEN])
         self.assertNotIn("ignore", judge(d)[1])
+
+    def test_a_clean_post_cannot_clear_a_blocker(self):
+        for extra in ([], [GEN], [AREA], [FINAL_B], [FINAL_B + "\nResolved F2: tested"]):
+            self.assertFalse(ok(pull(posts=[BLOCK, *extra], commits=(A, B))))
+        self.assertFalse(ok(pull(posts=[BLOCK])))
+        self.assertTrue(ok(pull(posts=[BLOCK, FINAL_B + "\nResolved F1: regression passes"], commits=(A, B))))
+
+    def test_two_reviews_need_both_fixes_even_if_posts_arrive_out_of_order(self):
+        area = BLOCK.replace("general", "area security").replace("F1", "S1")
+        final = FINAL_B + "\nResolved F1: test_a\nResolved S1: test_b"
+        d = pull(["reviews/reviews.py"], [final, area, BLOCK], (A, B))
+        self.assertTrue(ok(d))
+        for broken in (final.splitlines()[0], final.replace("S1", "F1"), final.replace("S1", "S2")):
+            self.assertFalse(ok(pull(["reviews/reviews.py"], [broken, area, BLOCK], (A, B))))
+        self.assertFalse(ok(pull(posts=[BLOCK, BLOCK, final], commits=(A, B))))
+
+    def test_missing_or_malformed_counts_do_not_pass(self):
+        for suffix in (
+            "",
+            ", must fix: -1",
+            ", must fix: 0 extra",
+            ", must fix: 1",
+            ", must fix: 2\nF1: bug",
+            ", must fix: 0\nF1: bug",
+            ", must fix: 1\nF1:   ",
+        ):
+            self.assertFalse(ok(pull(posts=[f"Reviewed: general {A}{suffix}"])), suffix)
+        self.assertFalse(ok(pull(posts=[post(GEN, state="CHANGES_REQUESTED")])))
+
+    def test_only_a_current_trusted_final_can_resolve(self):
+        final = FINAL_B + "\nResolved F1: test_a"
+        for other in (
+            post(final, "NONE"),
+            post(final, state="DISMISSED"),
+            post(final.replace("final", "general")),
+            post(final.replace(B, A)),
+            post(final, created_at="2026-01-01T00:00:00Z"),
+        ):
+            self.assertFalse(
+                ok(pull(posts=[post(BLOCK, submitted_at="2026-01-02T00:00:00Z"), other], commits=(A, B)))
+            )
+        self.assertFalse(ok(pull(posts=[BLOCK, final], commits=(A, B, "c" * 40))))
+        self.assertFalse(ok(pull(posts=[GEN], commits=("a" * 9 + "b" * 31, A))))
+
+    def test_final_can_itself_raise_a_blocker(self):
+        later = BLOCK.replace("general", "final").replace(A[:9], B)
+        self.assertFalse(ok(pull(posts=[GEN, later], commits=(A, B))))
 
 
 class Script(unittest.TestCase):
@@ -157,24 +207,40 @@ class Script(unittest.TestCase):
     def test_sets_the_status_on_the_head(self):
         code, sent = self.run_script(pull(commits=(A, B)))
         self.assertEqual((code, sent["sha"], sent["state"]), (0, B, "pending"))
-        self.assertEqual(sent["description"], f'needs a review whose first line is "Reviewed: general {B[:7]}"')
+        self.assertEqual(
+            sent["description"], f'needs a review whose first line is "Reviewed: general {B[:7]}{CLEAN}"'
+        )
         code, sent = self.run_script(pull(posts=[GEN]))
         self.assertEqual((code, sent["state"]), (0, "success"))
 
     def test_a_fork_needs_a_final_review_after_a_merge_commit(self):
         for head_repo in ("someone/covenant", None):  # None: the fork is gone
-            d = pull(posts=[f"Reviewed: general {A}"], commits=(A, B), merges=(B,), head_repo=head_repo)
+            d = pull(posts=[f"Reviewed: general {A}{CLEAN}"], commits=(A, B), merges=(B,), head_repo=head_repo)
             self.assertEqual(self.run_script(d)[1]["state"], "pending", head_repo)
-        posts = [f"Reviewed: general {A}", FINAL_B]
+        posts = [f"Reviewed: general {A}{CLEAN}", FINAL_B]
         d = pull(posts=posts, commits=(A, B), merges=(B,), head_repo="someone/covenant")
         self.assertEqual(self.run_script(d)[1]["state"], "success")
 
-    def test_the_repos_own_branch_needs_none_after_a_merge_commit(self):
+    def test_the_repos_own_branch_needs_review_after_a_merge_commit(self):
         d = pull(posts=[GEN], commits=(A, B), merges=(B,))
-        self.assertEqual(self.run_script(d)[1]["state"], "success")
+        self.assertEqual(self.run_script(d)[1]["state"], "pending")
 
     def test_reads_every_page(self):
         self.assertEqual(self.run_script(pull(posts=["hello"] * 100 + [GEN]))[1]["state"], "success")
+
+    def test_blockers_survive_pagination_and_mixed_post_types(self):
+        d = pull(posts=["hello"] * 100 + [BLOCK], commits=(A, B))
+        d["comments"][-1]["updated_at"] = "2027-01-01T01:00:00Z"
+        answer = post(FINAL_B + "\nResolved F1: test_regression", submitted_at="2027-01-01T01:00:01Z")
+        d["reviews"] = [post(GEN), answer]
+        self.assertEqual(self.run_script(d)[1]["state"], "success")
+        d["comments"][-1]["updated_at"] = "2027-01-01T01:00:02Z"
+        self.assertEqual(self.run_script(d)[1]["state"], "pending")
+
+    def test_previously_accepted_blocking_header_is_pending(self):
+        for body in (GEN.split(",")[0] + ", must fix: 2", BLOCK, GEN.split(",")[0]):
+            code, sent = self.run_script(pull(posts=[GEN, body]))
+            self.assertEqual((code, sent["state"]), (0, "pending"))
 
     def test_the_label_overrides(self):
         code, sent = self.run_script(pull(labels=["merge-anyway"]))
