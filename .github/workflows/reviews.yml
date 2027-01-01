@@ -25,4 +25,4 @@ jobs:
       pull-requests: read # lists the reviews, comments, files and commits
       statuses: write # sets the Reviews status
     steps:
-      - uses: jtouley/shared-ci/reviews@main # zizmor: ignore[unpinned-uses] the owner's own repo
+      - uses: jtouley/shared-ci/reviews@c8857f27a0b1c3c30f19c74285583f7edf4f6fca # trial of pull request 12
