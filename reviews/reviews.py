@@ -52,7 +52,7 @@ def judge(repo, files, posts, commits, fork=False):
     head = shas[-1][:7]
     found = []  # (kind, index of the commit read)
     for hit in filter(None, map(marked, posts)):
-        at = [i for i, sha in enumerate(shas) if sha.startswith(hit[1])]
+        at = [i for i, sha in enumerate(shas) if (sha == hit[1] if fork else sha.startswith(hit[1]))]
         if at:
             found.append((hit[0], at[-1]))
     # Every marked post is a review, two general ones included. A final review never fills the count.
@@ -61,7 +61,7 @@ def judge(repo, files, posts, commits, fork=False):
         if need == 1:
             return False, f"waiting for a review of {head}"
         return False, f"waiting for a review of {head}: {have} of {need} so far, as {why}"
-    after = [] if repo in NO_FINAL else commits[max(i for _, i in found) + 1 :]
+    after = [] if repo in NO_FINAL and not fork else commits[max(i for _, i in found) + 1 :]
     if any(fork or len(c.get("parents", [])) < 2 for c in after):  # own branches: merges alone need no new review
         return False, f"waiting for a final review of {head}: new commits since the last review"
     return True, f"{have} of {need} reviews ({why})"
