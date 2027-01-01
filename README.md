@@ -39,8 +39,9 @@ merges it. Green when it has them; pending, with the reason, when not.
 
 A review is a PR review or comment by the owner or a collaborator whose first line is `Reviewed: general <sha>`,
 `Reviewed: area <name> <sha>` or `Reviewed: final <sha>`, naming the commit read. One is needed, two when the pull
-request changes a workflow, action, ruleset or hook. After a new commit other than a merge, a review must name the
-new head; `health-data-registry` is exempt from that. [reviews.py](reviews/reviews.py) holds the rule.
+request changes a workflow, action, ruleset or hook. After a new commit, a review must name the
+new head; on a branch of the repo itself, merge commits alone don't ask for that. `health-data-registry` is exempt
+from both. [reviews.py](reviews/reviews.py) holds the rule.
 
 To add it, copy [reviews.yml](.github/workflows/reviews.yml) to the same path on the default branch, and create a
 label `merge-anyway`.
@@ -54,6 +55,6 @@ is on. A label can't prove who set it: agents that use the owner's account can a
 posts and can't tell who wrote them, and a pull request that edits workflows can set a status itself. It stops
 forgetting, not cheating.
 
-It does not see what a merge commit changed, conflict fixes included, and pull requests with the same head share one
-status. Forks and Dependabot get a read-only token, so their pull requests have no status, which blocks where it is
-required, until the owner comments, for example with the review line.
+On a branch of the repo itself it does not see what a merge commit changed, conflict fixes included. Pull requests
+with the same head share one status. Forks and Dependabot get a read-only token, so their pull requests have no
+status, which blocks where it is required, until the owner comments, for example with the review line.
