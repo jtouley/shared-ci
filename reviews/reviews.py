@@ -24,7 +24,6 @@ TWO = re.compile(
     r"^(\.github/workflows/|(.*/)?rulesets/.*\.json$|(.*/)?action\.ya?ml$|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
     r"|(^|/)hooks/|(^|/)hooks\.json$|^reviews/reviews\.py$"
 )
-NO_FINAL = {"health-data-registry"}  # its own rules: no final review is posted
 MARK = re.compile(r"^\s*Reviewed:\s*(general|area[ :][\w ./-]+?|final)\s+@?([0-9a-f]{7,40})\b", re.I)
 
 
@@ -45,7 +44,7 @@ def marked(post):
     return (" ".join(m[1].lower().replace(":", " ").split()), m[2].lower()) if m else None
 
 
-def judge(repo, files, posts, commits, fork=False):
+def judge(files, posts, commits, fork=False):
     """(enough, why). Commits are oldest first."""
     need, why = required(files)
     shas = [c["sha"] for c in commits]
@@ -61,7 +60,7 @@ def judge(repo, files, posts, commits, fork=False):
         if need == 1:
             return False, f"waiting for a review of {head}"
         return False, f"waiting for a review of {head}: {have} of {need} so far, as {why}"
-    after = [] if repo in NO_FINAL and not fork else commits[max(i for _, i in found) + 1 :]
+    after = commits[max(i for _, i in found) + 1 :]
     if any(fork or len(c.get("parents", [])) < 2 for c in after):  # own branches: merges alone need no new review
         return False, f"waiting for a final review of {head}: new commits since the last review"
     return True, f"{have} of {need} reviews ({why})"
@@ -94,7 +93,7 @@ def check(slug, n, pr):
     if not commits or commits[-1]["sha"] != pr["head"]["sha"]:
         raise RuntimeError("could not list every commit up to the head")  # GitHub lists 250 at most
     fork = (pr["head"]["repo"] or {}).get("full_name") != slug  # no repo: the fork is gone
-    ok, why = judge(slug.split("/")[1], files, posts, commits, fork)
+    ok, why = judge(files, posts, commits, fork)
     return "success" if ok else "pending", why
 
 

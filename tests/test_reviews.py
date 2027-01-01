@@ -55,12 +55,12 @@ def pull(files=("src/a.py",), posts=(), commits=(A,), merges=(), labels=(), head
     }
 
 
-def judge(d, repo="covenant", **fork):
-    return g.judge(repo, d["files"], d["reviews"] + d["comments"], d["commits"], **fork)
+def judge(d, **fork):
+    return g.judge(d["files"], d["reviews"] + d["comments"], d["commits"], **fork)
 
 
-def ok(d, repo="covenant", **fork):
-    return judge(d, repo, **fork)[0]
+def ok(d, **fork):
+    return judge(d, **fork)[0]
 
 
 class Rule(unittest.TestCase):
@@ -92,11 +92,6 @@ class Rule(unittest.TestCase):
         d["files"][0]["previous_filename"] = ".github/workflows/ci.yml"
         self.assertFalse(ok(d))
 
-    def test_health_data_registry_posts_no_final_review(self):
-        repo = "health-data-registry"
-        self.assertTrue(ok(pull(posts=[GEN], commits=(A, B)), repo))
-        self.assertFalse(ok(pull([".github/workflows/ci.yml"], [GEN]), repo))
-
     def test_what_is_not_a_review(self):
         for body in (f"Fix round done at {A}", f"> {GEN}", f"x\n{GEN}", f"Reviewed: general {B[:9]}", ""):
             self.assertFalse(ok(pull(posts=[body])), body)
@@ -113,10 +108,6 @@ class Rule(unittest.TestCase):
     def test_on_a_fork_a_review_names_the_full_sha(self):
         self.assertFalse(ok(pull(posts=[GEN]), fork=True))
         self.assertTrue(ok(pull(posts=[f"Reviewed: general {A}"]), fork=True))
-
-    def test_on_a_fork_health_data_registry_needs_a_final_review(self):
-        d = pull(posts=[f"Reviewed: general {A}"], commits=(A, B))
-        self.assertFalse(ok(d, "health-data-registry", fork=True))
 
     def test_a_final_review_does_not_fill_the_count(self):
         self.assertFalse(ok(pull(posts=[f"Reviewed: final {A}"])))

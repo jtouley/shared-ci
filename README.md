@@ -41,8 +41,7 @@ A review is a PR review or comment by the owner or a collaborator whose first li
 `Reviewed: area <name> <sha>` or `Reviewed: final <sha>`, naming the commit read (the full SHA is best; a fork's
 pull request counts no other). One is needed, two when the pull request changes a workflow, action, ruleset or hook.
 After a new commit, a review must name the new head; on a branch of the repo itself, merge commits alone don't ask
-for that. `health-data-registry`'s own branches are exempt from both. [reviews.py](reviews/reviews.py) holds the
-rule.
+for that. [reviews.py](reviews/reviews.py) holds the rule.
 
 To add it, copy [reviews.yml](.github/workflows/reviews.yml) to the same path on the default branch, and create a
 label `merge-anyway`.
