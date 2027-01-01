@@ -62,7 +62,8 @@ Resolved S1: test_missing_header now fails on the old revision and passes on the
 ```
 
 A final never fills an initial review slot. A new head, including a merge commit, needs a fresh final if the
-initial reviews are older. Keep the PR in draft until reviewers are done. GitHub statuses update asynchronously.
+initial reviews are older. Reviews of commits no longer on the branch lose credit but retain their blockers.
+Keep the PR in draft until reviewers are done. GitHub statuses update asynchronously.
 The check reads declarations, not the meaning of a fix or its evidence. GitHub review timestamps reflect submission,
 so post a new review for new findings. Use a new final after editing blockers.
 

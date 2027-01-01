@@ -157,6 +157,15 @@ class Rule(unittest.TestCase):
             self.assertFalse(ok(pull(["reviews/reviews.py"], [broken, area, BLOCK], (A, B))))
         self.assertFalse(ok(pull(posts=[BLOCK, BLOCK, final], commits=(A, B))))
 
+    def test_replaced_history_keeps_blockers_but_requires_fresh_reviews(self):
+        current = f"Reviewed: general {B}{CLEAN}"
+        self.assertTrue(ok(pull(posts=[GEN, current, FINAL_B], commits=(B,))))
+        self.assertFalse(ok(pull(["reviews/reviews.py"], [GEN, current], commits=(B,))))
+        resolved = FINAL_B + "\nResolved F1: test_replay"
+        self.assertFalse(ok(pull(posts=[BLOCK, resolved], commits=(B,))))
+        self.assertFalse(ok(pull(posts=[BLOCK, current, FINAL_B], commits=(B,))))
+        self.assertTrue(ok(pull(posts=[BLOCK, current, resolved], commits=(B,))))
+
     def test_missing_or_malformed_counts_do_not_pass(self):
         for suffix in (
             "",

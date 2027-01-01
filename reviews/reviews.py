@@ -90,10 +90,11 @@ def judge(files, posts, commits, fork=False):
             continue
         kind, sha, issues, resolved = hit
         matches = [s for s in shas if (s == sha if fork else s.startswith(sha))]
-        if len(matches) != 1:
+        if len(matches) > 1 or (fork and len(sha) != 40):
             return False, "review must name an unambiguous PR commit (full SHA on forks)"
-        current = matches[0] == shas[-1]
-        if kind != "final":
+        # Replaced history loses review credit, never the findings.
+        current = matches == [shas[-1]]
+        if matches and kind != "final":
             initial.append((kind, current))
         if blockers.intersection(issues):
             return False, "give each must-fix a unique ID across reviews"
