@@ -38,7 +38,11 @@ Sets the commit status `Reviews` on a pull request, so GitHub shows whether it h
 merges it. Green when it has them; pending, with the reason, when not.
 
 Post a PR review or comment as an owner, member or collaborator. Use the full commit SHA (required on forks).
-One initial review is required, two for workflows, actions, rulesets, hooks or the review checker itself.
+One initial review is required, two for workflows, actions, rulesets, hooks or the review checker itself, and two
+over 600 changed lines (added plus removed) or 3,000 files. Lock files don't count towards the lines, nor does what
+the base branch's root `.gitattributes` marks `linguist-generated`.
+Two means two reviewers working in parallel, not two rounds: both post, then one final check covers their blockers.
+For size alone the second posts as `area tests`.
 A clean review on the current head needs no second read. For example:
 
 ```text

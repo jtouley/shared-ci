@@ -24,5 +24,6 @@ jobs:
     permissions:
       pull-requests: read # lists the reviews, comments, files and commits
       statuses: write # sets the Reviews status
+      contents: read # reads the base branch's .gitattributes
     steps:
       - uses: jtouley/shared-ci/reviews@main # zizmor: ignore[unpinned-uses] the owner's own repo
