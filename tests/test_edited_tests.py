@@ -2,6 +2,7 @@
 python3 -m unittest discover tests"""
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -93,6 +94,18 @@ class EditedTests(unittest.TestCase):
     def assertRefused(self, result, name):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(name, result.stdout + result.stderr)
+
+    def test_a_plugin_with_another_checksum_is_refused(self):
+        text = (ROOT / "edited-tests" / "edited_tests.sh").read_text()
+        wrong, found = re.subn(r"sha256:[0-9a-f]{64}", "sha256:" + "0" * 64, text)
+        self.assertEqual(found, 1)
+        script = self.repo.parent / "wrong.sh"
+        script.write_text(wrong)
+        write(self.repo, {"app.py": "x = 1\n"})
+        result = run(["bash", str(script)], self.repo, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("sha256", result.stderr)
+        self.assertNotIn("test session", result.stdout)
 
     def test_no_edited_test_passes(self):
         self.assertPushes(self.push({"app.py": "x = 1\n"}))
