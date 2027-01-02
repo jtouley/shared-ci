@@ -11,6 +11,7 @@ Standard library and the `gh` CLI only. Everything on a pull request is untruste
 is repeated in the status but a finding ID.
 """
 
+import base64
 import json
 import os
 import re
@@ -19,7 +20,9 @@ import subprocess
 OVERRIDE = "merge-anyway"  # the label that turns the status green
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # whose posts count
 
-# One review is enough, whatever the size. A change to one of these needs two.
+# One review is enough, unless the change is big or touches one of these.
+MAX_LINES = 600  # added plus removed; lock files and what the base branch marks generated don't count
+LOCK = re.compile(r"(^|/)([^/]*\.lock|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|\.terraform\.lock\.hcl)$")
 TWO = re.compile(
     r"^(\.github/workflows/|(.*/)?rulesets/.*\.json$|(.*/)?action\.ya?ml$|\.pre-commit-config\.yaml$|\.claude/(settings|hooks))"
     r"|(^|/)hooks/|(^|/)hooks\.json$|^reviews/reviews\.py$"
@@ -34,12 +37,32 @@ BLOCKING = re.compile(r"must[ -]fix[*_]*\s*:[*_ ]*0*[1-9]", re.I)
 BAD_HEADER = "edit the review header: expected Reviewed: <kind> <sha>, must fix: <count>"
 
 
-def required(files):
-    """(reviews needed, why)."""
+def generated(attributes):
+    """A test for the paths a .gitattributes marks linguist-generated. The last matching line wins."""
+    rules = []
+    for line in attributes.splitlines():
+        pattern, *marks = line.split() or [""]
+        glob = re.escape(pattern.lstrip("/")).replace(r"\*\*/", "(.*/)?").replace(r"\*\*", ".*")
+        glob = glob.replace(r"\*", "[^/]*").replace(r"\?", "[^/]")
+        anywhere = "" if "/" in pattern else "(.*/)?"
+        for mark in marks:
+            if mark.lstrip("-!").split("=")[0] == "linguist-generated":
+                rules.append((anywhere + glob, mark in ("linguist-generated", "linguist-generated=true")))
+    return lambda name: next((on for rx, on in reversed(rules) if re.fullmatch(rx, name)), False)
+
+
+def required(files, attributes="", cut_short=False):
+    """(reviews needed, why, why in a few words)."""
     names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
     if any(TWO.search(n) for n in names):
-        return 2, "it changes a workflow, ruleset or hook"
-    return 1, "one is enough"
+        return 2, "it changes a workflow, ruleset or hook", "CI/hook change"
+    if cut_short:
+        return 2, "it changes more files than GitHub lists", "over 3000 files"
+    exempt = generated(attributes)
+    counted = [f for f in files if not (LOCK.search(f["filename"]) or exempt(f["filename"]))]
+    if sum(f.get("additions", 0) + f.get("deletions", 0) for f in counted) > MAX_LINES:
+        return 2, f"it changes over {MAX_LINES} lines", f"over {MAX_LINES} lines"
+    return 1, "one is enough", ""
 
 
 class InvalidReview(ValueError):
@@ -86,9 +109,9 @@ def marked(post):
     return kind, m[2].lower(), issues, resolved
 
 
-def judge(files, posts, commits, fork=False):
+def judge(files, posts, commits, fork=False, attributes="", cut_short=False):
     """Commits are oldest first. GitHub returns reviews and comments in separate lists."""
-    need, why = required(files)
+    need, why, short = required(files, attributes, cut_short)
     shas = [c["sha"] for c in commits]
     head = shas[-1]
     if not fork and sum(s.startswith(head[:7]) for s in shas) == 1:
@@ -127,9 +150,10 @@ def judge(files, posts, commits, fork=False):
 
     have = len(initial)
     if have < need:
-        kind = "area security" if any(k == "general" for k, _ in initial) else "general"
+        area = "area security" if short == "CI/hook change" else "area tests"
+        kind = area if any(k == "general" for k, _ in initial) else "general"
         line = f"Reviewed: {kind} {head}, must fix: <count>"
-        so_far = f" ({have} of {need}: CI/hook change)" if need > 1 else ""
+        so_far = f" ({have} of {need}: {short})" if need > 1 else ""
         return False, f'review needs first line "{line}"{so_far}'
     if blockers or not all(current for _, current in initial):
         if not any(ids == blockers and (not latest or when > latest) for ids, when in finals):
@@ -154,6 +178,14 @@ def pages(path):
     raise RuntimeError("the pull request is too large to read in full")
 
 
+def attributes_at(base, sha):
+    try:
+        content = gh(f"{base}/contents/.gitattributes?ref={sha}")["content"]
+    except subprocess.CalledProcessError:  # no such file, or unreadable: nothing is exempt
+        return ""
+    return base64.b64decode(content).decode(errors="replace")
+
+
 def check(slug, n, pr):
     """(state, description) of the status."""
     if any(label["name"] == OVERRIDE for label in pr["labels"]):
@@ -165,7 +197,9 @@ def check(slug, n, pr):
     if not commits or commits[-1]["sha"] != pr["head"]["sha"]:
         raise RuntimeError("could not list every commit up to the head")  # GitHub lists 250 at most
     fork = (pr["head"]["repo"] or {}).get("full_name") != slug  # no repo: the fork is gone
-    ok, why = judge(files, posts, commits, fork)
+    attributes = attributes_at(base, pr["base"]["sha"])  # the base's, so a pull request can't exempt itself
+    cut_short = len(files) < pr.get("changed_files", 0)  # GitHub lists 3000 files at most
+    ok, why = judge(files, posts, commits, fork, attributes, cut_short)
     return "success" if ok else "pending", why
 
 

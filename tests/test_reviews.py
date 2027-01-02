@@ -24,7 +24,7 @@ FINAL_B = f"Reviewed: final {B}{CLEAN}"
 
 # Answers `gh api PATH` from the JSON file named in GH_FIXTURE, and notes each status it is sent.
 FAKE_GH = f"""#!{sys.executable}
-import json, os, sys
+import base64, json, os, sys
 path = sys.argv[2]
 data = json.load(open(os.environ["GH_FIXTURE"]))
 name, _, query = path.partition("?")
@@ -35,6 +35,11 @@ if "/statuses/" in name:
     print("{{}}")
 elif kind.isdigit():
     print(json.dumps(data["pr"]))
+elif kind == ".gitattributes":
+    ref = query.split("=")[-1]
+    if ref not in data["attributes"]:
+        sys.exit("gh: Not Found (HTTP 404)")
+    print(json.dumps({{"content": base64.b64encode(data["attributes"][ref].encode()).decode()}}))
 elif data.get("fail"):
     sys.exit("gh: HTTP 502")
 else:
@@ -52,12 +57,18 @@ def pull(files=("src/a.py",), posts=(), commits=(A,), merges=(), labels=(), head
         "pr": {
             "head": {"sha": commits[-1], "repo": head_repo and {"full_name": head_repo}},
             "labels": [{"name": n} for n in labels],
+            "base": {"sha": "base"},
         },
-        "files": [{"filename": n} for n in files],
+        "attributes": {},  # ref -> the .gitattributes there
+        "files": [n if isinstance(n, dict) else {"filename": n} for n in files],
         "reviews": [],
         "comments": [post(p) if isinstance(p, str) else p for p in posts],
         "commits": [{"sha": s, "parents": [1, 2] if s in merges else [1]} for s in commits],
     }
+
+
+def changed(name, additions, deletions=0):
+    return {"filename": name, "additions": additions, "deletions": deletions}
 
 
 def judge(d, **fork):
@@ -288,6 +299,60 @@ class Script(unittest.TestCase):
     def test_the_repos_own_branch_needs_review_after_a_merge_commit(self):
         d = pull(posts=[GEN], commits=(A, B), merges=(B,))
         self.assertEqual(self.run_script(d)[1]["state"], "pending")
+
+    def description(self, data):
+        return self.run_script(data)[1]["description"]
+
+    def test_over_600_changed_lines_needs_two(self):
+        self.assertEqual(self.run_script(pull([changed("a.py", 400, 200)], [GEN]))[1]["state"], "success")
+        code, sent = self.run_script(pull([changed("a.py", 400), changed("b.py", 0, 201)], [GEN]))
+        self.assertEqual(sent["state"], "pending")
+        self.assertIn("(1 of 2: over 600 lines)", sent["description"])
+        both = self.run_script(pull([changed("a.py", 601)], [GEN, AREA]))[1]
+        self.assertEqual(both["state"], "success")
+        self.assertIn("over 600 lines", both["description"])
+        hook = self.description(pull([changed("hooks/a", 601)], [GEN]))
+        self.assertIn("(1 of 2: CI/hook change)", hook)
+
+    def test_lock_files_are_not_counted(self):
+        for name in ("uv.lock", "web/package-lock.json", "Cargo.lock", "pnpm-lock.yaml", "go.sum"):
+            d = pull([changed(name, 5000), changed("a.py", 600)], [GEN])
+            self.assertEqual(self.run_script(d)[1]["state"], "success", name)
+        self.assertIn("of 2", self.description(pull([changed("lock.py", 601)], [GEN])))
+
+    def test_what_the_base_marks_generated_is_not_counted(self):
+        marks = "# built\n*.gen.py linguist-generated\ndbt/base/** linguist-generated=true\n/top.sql linguist-generated\n"
+        marks += "dbt/base/hand.sql -linguist-generated\n"
+        for name, counted in (
+            ("src/x.gen.py", False),
+            ("dbt/base/a/b.sql", False),
+            ("top.sql", False),
+            ("src/top.sql", True),
+            ("other/dbt/base/a.sql", True),
+            ("dbt/base/hand.sql", True),
+            ("src/a.py", True),
+        ):
+            d = pull([changed(name, 601)], [GEN])
+            d["attributes"]["base"] = marks
+            self.assertEqual("of 2" in self.description(d), counted, name)
+
+    def test_the_pull_requests_own_gitattributes_is_not_trusted(self):
+        d = pull([changed("a.py", 601), changed(".gitattributes", 1)], [GEN])
+        d["attributes"][A] = "a.py linguist-generated\n"
+        self.assertIn("of 2", self.description(d))
+
+    def test_a_list_of_files_cut_short_needs_two(self):
+        d = pull(["a.py"], [GEN])
+        d["pr"]["changed_files"] = 3001
+        self.assertIn("(1 of 2: over 3000 files)", self.description(d))
+
+    def test_a_big_pull_request_takes_two_reviews_at_once_and_one_final(self):
+        files = [changed("a.py", 601)]
+        self.assertIn(f"Reviewed: area tests {A[:7]}", self.description(pull(files, [GEN])))
+        posts = [BLOCK, BLOCK.replace("general", "area tests").replace("F1", "T1")]  # neither saw the other
+        final = f"{FINAL_B}\nResolved F1: test_a\nResolved T1: test_b"
+        d = pull(files, [*posts, final], (A, B))
+        self.assertEqual(self.run_script(d)[1]["state"], "success")
 
     def test_reads_every_page(self):
         self.assertEqual(self.run_script(pull(posts=["hello"] * 100 + [GEN]))[1]["state"], "success")
