@@ -22,6 +22,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # the secret scan reads the whole history
-      - run: python3 -m unittest discover tests
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: python3 -m unittest discover tests
       - run: uvx --python 3.13 pre-commit@4.6.0 run --all-files --show-diff-on-failure
