@@ -1,0 +1,7 @@
+- id: edited-tests
+  name: Tests edited on this branch
+  entry: edited-tests/edited_tests.sh
+  language: script
+  stages: [pre-push]
+  pass_filenames: false
+  always_run: true
