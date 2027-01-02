@@ -118,7 +118,7 @@ class EditedTests(unittest.TestCase):
 
     def test_what_main_changed_since_is_not_run(self):
         run(["git", "switch", "-q", "main"], self.repo)
-        write(self.repo, {"tests/test_old.py": FAIL})
+        write(self.repo, {"tests/test_untouched.py": PASS})  # this branch still has the broken one
         run(["git", "commit", "-qam", "later", "--no-verify"], self.repo)
         run(["git", "push", "-q", "--no-verify", "origin", "main"], self.repo)
         run(["git", "switch", "-q", "change"], self.repo)

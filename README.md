@@ -1,6 +1,6 @@
 # shared-ci
 
-CI steps that several of jtouley's repos share, kept in one place so they can't drift apart.
+CI steps and a git hook that several of jtouley's repos share, kept in one place so they can't drift apart.
 
 ## docs-only
 
@@ -92,3 +92,28 @@ forgetting, not cheating.
 Pull requests with the same head share one status. Forks and Dependabot get a read-only token, so their pull
 requests have no status, which blocks where it is required, until the owner comments, for example with the review
 line. On a pull request from a fork, a new comment is what re-runs the check.
+
+## edited-tests
+
+A pre-commit hook that, at each push, runs only the test files edited on the branch since it left `origin/main`. In
+`.pre-commit-config.yaml`:
+
+```yaml
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+repos:
+  - repo: https://github.com/jtouley/shared-ci
+    rev: <full commit SHA on main>
+    hooks:
+      - id: edited-tests
+        args: [-m, not network] # optional: added to pytest
+```
+
+Then run `pre-commit install` once in each clone; its worktrees share it. The repo needs uv and a committed `uv.lock`,
+which the hook leaves as it is, but not pytest-picked in its dependencies.
+
+`default_stages` keeps other hooks from running again at each push. A hook whose own definition names the push stage
+ignores it (`trailing-whitespace` and `end-of-file-fixer` among them): give it `stages: [pre-commit]`.
+
+It doesn't catch a break in a test nobody edited, or from a changed `conftest.py` or data file alone. CI runs every
+test. It tests the files as checked out, and has no time limit.
