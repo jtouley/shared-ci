@@ -109,7 +109,7 @@ repos:
         args: [-m, not network] # optional: added to pytest
 ```
 
-Then run `pre-commit install` once in each clone; its worktrees share it. The repo needs uv and a committed `uv.lock`,
+Then run `pre-commit install` in each clone, existing ones again; its worktrees share it. The repo needs uv and a committed `uv.lock`,
 which the hook leaves as it is, but not pytest-picked in its dependencies.
 
 `default_stages` keeps other hooks from running again at each push. A hook whose own definition names the push stage

@@ -27,8 +27,9 @@ name = "made-up"
 version = "0"
 requires-python = ">=3.11"
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest==9.2.0"]
 [tool.pytest.ini_options]
+filterwarnings = ["error"]  # the strictest a repo can be: pytest-picked's own warning must not refuse a push
 testpaths = ["tests"]
 markers = ["network"]
 """
@@ -98,6 +99,9 @@ class EditedTests(unittest.TestCase):
 
     def test_a_good_edited_test_passes(self):
         self.assertPushes(self.push({"tests/test_old.py": PASS + "\n# edited\n", "tests/test_a new.py": PASS}))
+
+    def test_a_name_that_is_not_ascii_is_run(self):
+        self.assertRefused(self.push({"tests/test_é.py": FAIL}), "test_é.py::test_it")
 
     def test_a_failing_edited_test_refuses_the_push(self):
         self.assertRefused(self.push({"tests/test_a new.py": FAIL}), "test_a new.py")
