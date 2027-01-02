@@ -109,11 +109,13 @@ repos:
         args: [-m, not network] # optional: added to pytest
 ```
 
-Then run `pre-commit install` in each clone, existing ones again; its worktrees share it. The repo needs uv and a committed `uv.lock`,
-which the hook leaves as it is, but not pytest-picked in its dependencies.
+Then run `pre-commit install` in each clone, existing ones again; its worktrees share it. The repo needs uv and a
+committed `uv.lock`, which the hook leaves as it is, but not pytest-picked in its dependencies.
 
 `default_stages` keeps other hooks from running again at each push. A hook whose own definition names the push stage
-ignores it (`trailing-whitespace` and `end-of-file-fixer` among them): give it `stages: [pre-commit]`.
+ignores it (in `pre-commit-hooks` v6.0.0: `check-added-large-files`, `check-executables-have-shebangs`,
+`check-shebang-scripts-are-executable`, `destroyed-symlinks`, `end-of-file-fixer`, `trailing-whitespace`): give it
+`stages: [pre-commit]`.
 
 It doesn't catch a break in a test nobody edited, or from a changed `conftest.py` or data file alone. CI runs every
 test. It tests the files as checked out, and has no time limit.
